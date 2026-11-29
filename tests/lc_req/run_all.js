@@ -30,6 +30,29 @@ ok(Q.noteCheck(r, txt, {row:iv.id, kind:'fix', value:'WASTE PAPER TEST GRADE'}).
 ok(Q.noteCheck(r, txt, {row:iv.id, kind:'fix', value:'SOMETHING ELSE ENTIRELY'}).why==='L/C 原文と違う','職員の直し = L/C 原文と違う → 反映 0');
 ok(Q.compareReads(r, r).same&&!Q.compareReads(r, r2).same,'2 回の判読の比べ');
 ok(/配分率 \*\*100 %\*\*/.test(Q.reqMd(r))&&/✦ Powered by LEENAI Automation System/.test(Q.reqMd(r)),'表 (md) · 足');
+/* v1.1 B/L の形 (bl_form · 토르_42 F1 · F2) */
+const F=q=>Q.blFormOf(q);
+let f=F('2.FULL SET 3/3 ORIGINAL CLEAN ON BOARD OCEAN BILL OF LADING PLUS 3 COPIES NON NEGOTIABLE BILL OF LADING, MADE OUT TO THE ORDER OF SAMPLE BANK, MARKED FREIGHT PREPAID AND NOTIFY APPLICANT');
+ok(f.type==='OBL'&&f.originals===3&&f.set_of===3&&f.copies===3&&f.consignee.kind==='TO_ORDER'&&f.consignee.of==='SAMPLE BANK'&&f.freight==='PREPAID'&&f.on_board,'OBL 3/3 + 写し 3 · TO ORDER OF 銀行',f);
+f=F('2. 2/3 ORIGINAL CLEAN ON BOARD OCEAN BILL OF LADING PLUS 3 NON NEGOTIABLE, MADE OUT TO THE ORDER OF SAMPLE BANK'); ok(f.originals===2&&f.set_of===3&&f.copies===3,'2/3 (番号 「2.」 の後の 2/3 を消さない)',f);
+f=F('2/3 ORIGINAL CLEAN ON BOARD OCEAN BILL OF LADING PLUS 2 NON NEGOTIABLE'); ok(f.originals===2&&f.set_of===3&&f.copies===2,'先頭の 2/3 = 番号ではない',f);
+f=F('2.THREE PHOTOCOPIES OF TELEX RELEASED OR SURRENDERED BILL OF LADING OR NON NEGOTIABLE SEA WAYBILL, MARKED FREIGHT PREPAID, SHOWING CONSIGNEE AND NOTIFY APPLICANT AS FOLLOWING FORMAT: SAMPLE # TEST');
+ok(f.type==='ANY'&&f.allow.join()==='SWB,SURRENDERED'&&f.photocopies===3&&f.originals===0&&Q.blFormLabel(f)==='B/L (SWB / Surrendered)','Surrendered か SWB = ANY · 写し 3 · 原本 0',f);
+f=F('1. NON-NEGOTIABLE SEA WAYBILL CONSIGNED TO SAMPLE BUYER CO NOTIFY APPLICANT'); ok(f.type==='SWB'&&Q.blFormLabel(f)==='SWB','SWB だけ',f);
+f=F('3. COPY OF SURRENDERED BILL OF LADING MARKED FREIGHT PREPAID'); ok(f.type==='SURRENDERED'&&Q.blFormLabel(f)==='B/L (Surrendered)','Surrendered だけ',f);
+f=F('+FULL SET OF CLEAN ON BOARD BILL OF LADING / MULTIMODAL TRANSPORT DOCUMENT MADE OUT TO THE ORDER OF SAMPLE BANK'); ok(f.type==='OBL'&&f.originals==='FULL'&&f.mtd_ok,'FULL SET (数なし) · 複合運送書類も可',f);
+f=F('+ F U L L S E T O F C L E A N O N B O A R D O C E A N B I L L S O F L A D I N G M A D E O U T T O T H E O R D E R O F S A M P L E B A N K'); let bf; ok(f&&f.type===null&&f.spaced,'1 字ずつ離れた字 = 形を決めない (spaced)',f);
+bf=Q.blForm({docs_46A:[{doc_type:'B/L', loc:'46A-2', agree:true, quote:'+ F U L L S E T O F C L E A N O N B O A R D O C E A N B I L L S O F L A D I N G'}]}, ''); ok(/画像で読み直す/.test(bf.status),'離れた字 = 不明 「画像で読み直す」',bf);
+ok(F('1.SIGNED COMMERCIAL INVOICE IN 03 ORIGINALS')===null,'B/L でない項目 = null');
+const recB=Object.assign({}, rec, {docs_46A:rec.docs_46A.concat([{doc_type:'B/L', loc:'46A-3', agree:true, quote:'3. FULL SET (3/3) OF ORIGINAL CLEAN SHIPPED ON BOARD OCEAN BILL OF LADING MADE OUT TO ORDER OF SAMPLE BANK'}]),
+  conditions_47A:rec.conditions_47A.concat([{no:'47A-3', quote:'3. ORIGINAL PACKING LIST, 1/3 SET ORIGINAL B/L SHOULD BE SENT TO APPLICANT BY COURIER'}, {no:'47A-4', quote:'4. HOUSE B/L IS NOT ALLOWED, MUST USE MASTER B/L'}])});
+const txtB=txt.replace(":47A: ADDITIONAL CONDITIONS", "  [46A-3] 3. FULL SET (3/3) OF ORIGINAL CLEAN SHIPPED ON BOARD OCEAN BILL OF LADING MADE OUT TO ORDER OF SAMPLE BANK\n:47A: ADDITIONAL CONDITIONS");
+bf=Q.blForm(recB, txtB); ok(bf.status==='確定'&&bf.label==='B/L (OBL)'&&bf.counts.OBL.originals===3&&bf.direct&&bf.direct.loc==='47A-3'&&bf.master_only,'2 回 (保管所 · 判読の頭) 同じ = 確定 · 1/3 直送 · HOUSE B/L 不可',bf);
+bf=Q.blForm(recB, txtB.replace('FULL SET (3/3) OF ORIGINAL CLEAN SHIPPED','THREE PHOTOCOPIES OF SURRENDERED')); ok(/^不明/.test(bf.status)&&bf.items[0].other,'2 回で形が違う = 不明 (もう片方を残す)',bf);
+bf=Q.blForm(Object.assign({}, recB, {docs_46A:[{doc_type:'B/L', loc:'46A-3', agree:false, quote:'3. FULL SET OF CLEAN ON BOARD OCEAN BILLS OF LADING'}]}), ''); ok(/^不明/.test(bf.status)&&bf.items[0].basis==='store_2reads','判読の頭が無い (スキャン) = 保管所の 2 回判読 agree で',bf);
+bf=Q.blForm(Object.assign({}, recB, {docs_46A:[{doc_type:'B/L', loc:'46A-3', agree:false, quote:'3. FULL SET (3/3) OF ORIGINAL CLEAN SHIPPED ON BOARD'}]}), txtB); ok(bf.status==='確定'&&/途中まで/.test(bf.items[0].basis),'保管所の引用が途中で切れている = 違いではない (長い方)',bf);
+const rB=Q.buildRequirements(recB, txtB, {ai}); ok(rB.bl_form&&rB.doc_names.BL==='B/L (OBL)'&&/B\/L の形\*\*: B\/L \(OBL\)/.test(Q.reqMd(rB))&&/## B\/L \(OBL\) \(BL\)/.test(Q.reqMd(rB)),'要件の結果に bl_form · 書類の束の名前 · 表',Q.reqMd(rB).slice(0,600));
+ok(Q.REQ_VER==='1.1','版 1.1');
 const src=require('fs').readFileSync(__dirname+'/../../tools/lc_req_lib.mjs','utf8');
 ok(!/\b(?:fs|fetch|process|require)\s*[.(]/.test(src.replace(/^\s*\/\/.*$/mg,'')),'純粋 (fs · fetch 0)');
 ok(!/@(?!example\.test)[a-z0-9-]+\.(?:com|jp|vn|id)\b/i.test(src),'実際の宛先 0');

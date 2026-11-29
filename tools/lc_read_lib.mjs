@@ -157,7 +157,7 @@ export function assembleRecord(p, ACL){
 }
 
 /* 判の管理 — 同じ内容 (created_at · version を除く) なら 判 そのまま · 違えば 前の判を _old/{契約}_v{n}.json へ · version + 1 */
-export function sameContent(a,b){ const s=o=>JSON.stringify(Object.assign({},o,{created_at:null, version:null})); return s(a)===s(b); }
+export function sameContent(a,b){ const s=o=>JSON.stringify(Object.assign({},o,{created_at:null, version:null}, o&&o.doc_requirements?{doc_requirements:Object.assign({},o.doc_requirements,{built_at:null, source:null})}:{})); return s(a)===s(b); }   /* 토르_42: 要件の作った時刻は 内容に入れない */
 
 /* ── Amend 칸만 교체 (C1 · 형님 D1) ── lc_read 1.1
    Amend が来て L/C を読み直したとき: Amend が変えた欄 = 新しい判読 (N) · 前の判 (O) が空欄 = N で埋める · そのほか = O のまま。

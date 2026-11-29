@@ -1,7 +1,9 @@
 /* 新しい L/C 1 件を判読して L/C 保管所 (古紙/LC/_READ) に置く — 試験運用中に新しい L/C · Amend が来たとき 토르 / 리나이 が実行
-   node tools/lc_read_one.mjs <契約番号> [--out <dir>] [--put] [--prev <dir>]
+   node tools/lc_read_one.mjs <契約番号> [--out <dir>] [--put] [--prev <dir>] [--image]
+     --image  文字層があっても PDF を画像として AI に渡す (字が 1 字ずつ離れた L/C 「I N S U R …」 · 토르_42 Part ④) — 引用の確認は 文字層 (空白を詰めた形) と照らす
      --out  出力 dir (既定 ./lc_read_out) — {契約}.json · {契約}.md · {契約}.r2.json (2 回判読の生) · {契約}.lc_text.txt
      --put  SharePoint 古紙/LC/_READ/ に置く (前の判があり内容が違えば 前の判を _old/{契約}_v{n}.json へ移し version + 1)。付けなければ 手元だけ
+            토르_42 W4: --put のとき 書類別の要件 (doc_requirements · bl_form · lc_req_lib) も作って 一緒に置く (schema lc_read/2 · 残りの条項だけ AI 2 回)
    判読は a1_bench R2 ① と同じ: プロンプト (A1C.r2ExtractPrompt) · system (R2_EXTRACT_SYSTEM) · JSON 再指示 (A1_JSON_RETRY_NOTE) は ../a1_bench.html から実行時に読み込む (新しいプロンプトは作らない) ·
      L/C PDF の読み方 (0 復元 = extractLcPdfExact · 文字なし = extractPdfText → イメージ L/C) は a1_bench <script id="a1-d01"> (D-01 v3.2 の複写) をそのまま · Amend 適用 = A1C.analyzeLcTexts ·
      2 回判読の照合 = A1C.r2Check · モデル claude-opus-5-5 · thinking adaptive · effort high · max_tokens 32000 · 2 回 (A1 run A1_20261116-164541_full の設定)
@@ -18,6 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { msToken } from './ms_token.mjs';   // v0.16 (E-6): Microsoft トークン = OS ごと (Mac ms.py · Windows bl_supp/tok.py) 1 か所
 import { createRequire } from 'node:module';
 import { REPO, loadA1, loadAcl, buildRecord, renderMd, indexRow, sameContent, splitLcText, mergeRecords, LC_READ_VER } from './lc_read_lib.mjs';
+import * as LQ from './lc_req_lib.mjs';   /* 토르_42 W4: 判読と一緒に 書類別の要件 (doc_requirements · bl_form) を作って 保管所へ (lc_read/2) */
 
 export const R2 = { model:'claude-opus-5-5', effort:'high', maxTokens:32000, reads:2, run:'lc_read_one' };
 const PRICE = { 'claude-opus-5-5':{in:4, out:20, cacheWrite:5, cacheRead:0.4} };   // US$ / 100 万トークン (費用の目安) — 入力 · 出力は a1_bench A1_PRICE と同じ · キャッシュ書き 1.25 倍 · 読み 0.1 倍
@@ -98,7 +101,7 @@ async function callJson(A1, body, label, spent){
 
 /* ── 1 契約 ── */
 /* PDF を読んで Amend を当てるところまで (AI なし) — 試験では A1 run の lc_text と同じになるかを見る */
-export async function prepareLc(contract){
+export async function prepareLc(contract, opt){ opt=opt||{};
   const A1=loadA1(), D01=loadD01();
   const files=(await spList(LC_DIR))||[], mine=[];
   files.filter(f=>f.file&&/\.pdf$/i.test(f.name)).forEach(f=>{ const p=A1.parseLcFileName(f.name); if(p&&p.contract===contract) mine.push({name:f.name, amend:p.amend}); });
@@ -109,12 +112,13 @@ export async function prepareLc(contract){
   for(const f of amF){ const x=await readLcFile(D01, f.name, await spGet(LC_DIR+'/'+f.name)); x.n=f.amend; amends.push(x); }
   /* a1-app parseContractLc と同じ */
   const lcp=A1.analyzeLcTexts(base.filter(x=>x.text).map(x=>({name:x.name,text:x.text})), amends.filter(x=>x.text).map(x=>({n:x.n,name:x.name,text:x.text})));
+  if(opt.image) base.concat(amends).forEach(x=>{ x.image=true; });   /* --image (토르_42): 文字層が崩れた L/C を 画像で読む */
   lcp.image=base.some(x=>x.image)||!base.length;
   lcp.rawRestored=base.map(x=>'=== '+x.name+' ===\n'+x.text).concat(amends.map(x=>'=== '+x.name+' (AMEND'+x.n+') ===\n'+x.text)).join('\n\n');
   return {A1, lcp, base, amends, lcText:'\uFEFF'+lcp.view+'\n\n'+'='.repeat(60)+'\n'+lcp.rawRestored};   // a1-app の lc_text 保存と同じ形
 }
-export async function readOne(contract){
-  const {A1, lcp, base, amends, lcText}=await prepareLc(contract), ACL=loadAcl(), spent=[];
+export async function readOne(contract, opt){
+  const {A1, lcp, base, amends, lcText}=await prepareLc(contract, opt), ACL=loadAcl(), spent=[];
   /* a1-app runR2Extract と同じ (r2LcInput = 原文テキストと判読構造だけ · ファイル名 · COMPASS なし) */
   const content=[]; if(lcp.image) for(const x of base.concat(amends)) if(x.image) content.push({type:'document',source:{type:'base64',media_type:'application/pdf',data:x.buf.toString('base64')}});
   content.push({type:'text',text:A1.r2ExtractPrompt({view:lcp.view, files:base.map(x=>({text:x.text})), amends:amends.map(x=>({n:x.n,text:x.text}))}),cache_control:{type:'ephemeral'}});
@@ -127,13 +131,21 @@ export async function readOne(contract){
   const cost=spent.reduce((s,c)=>s+costOf(c.usage,c.model),0);
   return {rec, r2, lcText, spent, cost};
 }
+/* 토르_42 W4: 書類別の要件 — 規則で配れない条項だけ AI 2 回 (aiRequest · aiJudge) → 配分率 100 % · bl_form つき · rec は lc_read/2 */
+export async function addRequirements(rec, lcText, spent){
+  let req=LQ.buildRequirements(rec, lcText, {}); const ai={};
+  for(const l of req.left){ if(ai[l.dkey]) continue; const cl={key:l.key, quote:l.quote}, run=async n=>{ const r=await callClaude(LQ.aiRequest(cl), rec.contract+' 要件 '+l.key+' #'+n); spent.push({label:'req '+l.key, usage:r.usage, model:r.model||LQ.AI_MODEL}); return JSON.parse(r.text).requirements; };
+    ai[l.dkey]=LQ.aiJudge(cl, await run(1), await run(2)); }
+  if(Object.keys(ai).length) req=LQ.buildRequirements(rec, lcText, {ai});
+  delete req.left; req.built_at=new Date().toISOString(); req.source={read_version:rec.version, lc_text:(rec.source||{}).lc_text};
+  rec.doc_requirements=req; rec.schema='lc_read/2'; return req; }
 /* 保管所に置く — 前の判と同じ内容なら そのまま · 違えば 前の判を _old/{契約}_v{n}.json へ · version = 前 + 1 以上 · _index.json の 1 行を差し替え */
 export async function putRecord(contract, rec, lcText, prevIn){
   const prev = prevIn!==undefined ? prevIn : (b=>b?JSON.parse(b.toString('utf8')):null)(await spGet(READ_DIR+'/'+contract+'.json'));
   if(prev&&sameContent(prev,rec)) return prev;
   if(prev){ rec.version=Math.max(+rec.version||1, (+prev.version||1)+1); await spMove(READ_DIR+'/'+contract+'.json', READ_DIR+'/_old', contract+'_v'+prev.version+'.json'); }
   await spPut(READ_DIR+'/'+contract+'.json', JSON.stringify(rec,null,1), 'application/json');
-  await spPut(READ_DIR+'/'+contract+'.md', renderMd(rec), 'text/markdown; charset=utf-8');
+  await spPut(READ_DIR+'/'+contract+'.md', renderMd(rec)+(rec.doc_requirements?'\n\n'+LQ.reqMd(rec.doc_requirements):''), 'text/markdown; charset=utf-8');
   if(lcText!=null) await spPut(READ_DIR+'/_text/'+contract+'.txt', lcText, 'text/plain; charset=utf-8');
   const ib=await spGet(READ_DIR+'/_index.json'), ix=ib?JSON.parse(ib.toString('utf8')):{schema:'lc_read_index/1', items:[]};
   ix.items=(ix.items||[]).filter(r=>r.contract!==contract).concat([indexRow(rec)]).sort((a,b)=>a.contract.localeCompare(b.contract)); ix.contracts=ix.items.length; ix.updated_at=new Date().toISOString();
@@ -144,12 +156,13 @@ async function main(){
   const args=process.argv.slice(2), contract=args.find(a=>!a.startsWith('--')&&!/^\.|\//.test(a)), arg=k=>{ const i=args.indexOf('--'+k); return i>=0?args[i+1]:null; };
   if(!contract||!/^[A-Z]{2,4}-\d{4}[A-Z0-9]{1,4}$/.test(contract)){ console.error('使い方: node tools/lc_read_one.mjs <契約番号 例 LRS-2611XX1> [--out dir] [--put]'); process.exit(2); }
   const out=arg('out')||'lc_read_out'; fs.mkdirSync(out,{recursive:true});
-  const {rec, r2, lcText, spent, cost}=await readOne(contract);
+  const {rec, r2, lcText, spent, cost}=await readOne(contract, {image:args.includes('--image')});
   let fin=rec, merged=false;
   if(args.includes('--put')){
     /* lc_read 1.1 (C1) — 前の判があり 今回 Amend 込みで読んだなら 「Amend 칸만 교체」 で合わせる (Amend がない契約は 今までどおり) */
     const prevBuf=await spGet(READ_DIR+'/'+contract+'.json'), prev=prevBuf?JSON.parse(prevBuf.toString('utf8')):null;
     if(prev && (rec.source.amends||[]).length){ fin=mergeRecords(prev, rec, lcText, {A1:loadA1(), ACL:loadAcl(), now:rec.created_at}); merged=true; }
+    await addRequirements(fin, lcText, spent);   /* W4 */
     fin=await putRecord(contract, fin, lcText, prev);
   }
   fs.writeFileSync(path.join(out,contract+'.json'), JSON.stringify(fin,null,1));

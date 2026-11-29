@@ -1,11 +1,12 @@
 // lc_req_lib.mjs — L/C 「書類別の要件」 (doc_requirements) · lc_read/2 (토르_41 · 2026-11-29)
+// v1.1 (토르_42 · 2026-11-29 · 형님 N101 「SWB 인지 OBL 인지」): B/L の形 bl_form (OBL / SWB / SURRENDERED / ANY) · 書類の束の名前 doc_names.BL · 形ごとの通数
 // L/C を一度だけ読む: 判読の頭 (lc_text の構造部分 · 全タグ) と 保管所 (_READ · Amend 反映済みの 46A / 47A) から
 //   条項 (全部) → 要件の行 (規則 = 11/23 fd_full req_build の移植 · 残りだけ AI 2 回) → 書類ごと → 配分率 (未配分 0 で 判読 終わり)
 // 純粋な関数だけ (fs · fetch なし) — 書類ツール (ブラウザ) も node も同じものを import して使う。AI は呼ぶ側が実行する。
 // 実際の取引の値はここに書かない (公開レポ)。
 
 export const REQ_SCHEMA = 'lc_req/1';
-export const REQ_VER = '1.0';
+export const REQ_VER = '1.1';
 export const FOOTER = '✦ Powered by LEENAI Automation System';
 
 /* 書類の コード → 表示 (順 = 画面の順) */
@@ -121,8 +122,8 @@ function r46(ctx, cl){ const q = norm(cl.quote), dt = cl.doc_type, d = DOCMAP[dt
   }
   if(d === 'INS'){
     m = q.match(/(?:FOR )?(110 ?PCT OF (?:THE )?(?:CIF |INVOICE )?VALUE|110PCT (?:OF )?INVOICE VALUE|FULL INVOICE VALUE PLUS 10 PER ?CENT|FULL CIF VALUE PLUS 10 ?(?:PERCENT|PCT))/); if(m) row(ctx, cl, m[0], 'DOC', ['INS'], 'value', {insured_pct_min: 110}, {topic: 'ins_amount', ja: '保険金額 ≥ Invoice 金額 × 110%'});
-    for(const mm of q.matchAll(/(ICC\s*\((?:A|B|C)\)|INSTITUTE CARGO CLAUSES\s*(?:\((?:A|B|C|ALL RISKS)\)|A \(ICC 2009\)|:?\s*ICC\s*\((?:A|B|C)\))|INSTITUTE WAR CLAUSES(?: \(CARGO\))?|INSTITUTE STRIKES?,? RIOTS? AND CIVIL COMMOTIONS? CLAUSES|INSTITUTE STRIKES CLAUSES \(CARGO\)|INSTITUTE \(TPND\)|MARINE AND WAR RISK)/g)) row(ctx, cl, mm[0], 'DOC', ['INS'], 'has_text', [mm[0]], {topic: 'ins_clause', ja: '担保条件 ' + mm[0]});
-    m = q.match(/CLAIMS? PAYABLE (?:IN|AT) ([A-Z ]+?)(?=,| IN THE| WITH|$)/); if(m && m[1].trim() !== 'DESTINATION') row(ctx, cl, m[0], 'DOC', ['INS'], 'has_text', [m[1].trim()], {topic: 'ins_claims', ja: '保険金支払地 ' + m[1].trim()});
+    for(const mm of q.matchAll(/(ICC\s*\((?:A|B|C)\)|INSTITUTE CARGO CLAUSES\s*(?:\((?:A|B|C|ALL RISKS)\)|A \(ICC 2009\)|:?\s*ICC\s*\((?:A|B|C)\))|INSTITUTE WAR CLAUSES(?: \(CARGO\))?|INSTITUTE STRIKES?,? RIOTS? AND CIVIL COMMOTIONS? CLAUSES|INSTITUTE STRIKES CLAUSES \(CARGO\)|INSTITUTE \(TPND\)|MARINE AND WAR RISK|INSTITUTE CARGO CLAUSES\s*:\s*ALL RISKS)/g)) row(ctx, cl, mm[0], 'DOC', ['INS'], 'has_text', [mm[0]], {topic: 'ins_clause', ja: '担保条件 ' + mm[0]});
+    m = q.match(/CLAIMS? (?:TO BE )?PAYABLE (?:IN|AT) ([A-Z ]+?)(?=,| IN THE| WITH|$)/);   /* v1.1: 「CLAIMS TO BE PAYABLE IN KOREA」 も */ if(m && m[1].trim() !== 'DESTINATION') row(ctx, cl, m[0], 'DOC', ['INS'], 'has_text', [m[1].trim()], {topic: 'ins_claims', ja: '保険金支払地 ' + m[1].trim()});
     m = q.match(/IN THE (?:SAME )?CURRENCY (?:OF|AS THAT OF) (?:THE )?(CREDIT|DRAFT)|IN THE CURRENCY OF (?:THE )?(?:CREDIT|DRAFT)/); if(m) row(ctx, cl, m[0], 'DOC', ['INS'], 'has_text', [ctx.currency], {topic: 'ins_currency', ja: '保険の通貨 = L/C 通貨'});
     m = q.match(/ENDORSED IN BLANK|BLANK ENDORSED/); if(m) row(ctx, cl, m[0], 'BANK', ['INS'], 'format', 'blank_endorsed', {topic: 'ins_endorse', ja: '白地裏書 (裏面 · 目で確認)'});
     m = q.match(/MADE OUT OR ENDORSED TO THE ORDER OF ([^,]+)/); if(m) row(ctx, cl, m[0], 'DOC', ['INS'], 'has_text', [m[1].trim()], {topic: 'ins_assured', ja: '被保険者 / 裏書先 = L/C の銀行'});
@@ -296,6 +297,87 @@ function rAi(ctx, cl, a){ if(!a) return 0; const r1 = a.run1 || [], r2 = a.run2 
   r2.filter(q => (q.docs && q.docs.length ? q.docs : ['NONE']).some(d => !A.has(d))).forEach(q => put(q, true));
   return r1.length; }
 
+/* ─── B/L の形 (bl_form · v1.1 토르_42 · N101 「SWB 인지 OBL 인지」) ─────────────
+   46A の B/L 項目 (+ 47A の 1/3 直送 · HOUSE B/L · :48) から OBL / SWB / SURRENDERED / ANY (いずれか) を決める。
+   2 回の判読 = 保管所 (_READ の 46A 引用) と 判読の頭 (lc_text の [46A-n]) を 別々に判定し、違えば 不明。
+   字が 1 字ずつ離れた L/C (「M A R K E D」) = 語の切れ目が無いので 形を決めない (不明 · 画像で読み直す)。 */
+export const BL_FORM_NAME = {OBL: 'OBL', SWB: 'SWB', SURRENDERED: 'Surrendered'};
+const BL_FORM_ORDER = ['OBL', 'SWB', 'SURRENDERED'];
+/* 書類の束の名前 (F2): B/L (OBL) · SWB · B/L (Surrendered) · 許すものが複数 = B/L (Surrendered / SWB) */
+export function blFormLabel(f){ if(!f || !f.allow || !f.allow.length) return 'B/L · SWB';
+  if(f.allow.length === 1) return f.allow[0] === 'SWB' ? 'SWB' : 'B/L (' + BL_FORM_NAME[f.allow[0]] + ')';
+  return 'B/L (' + f.allow.map(a => BL_FORM_NAME[a]).join(' / ') + ')'; }
+const SPACED_RE = /(?:\b[A-Z] ){6,}[A-Z]\b/;
+const isBlDoc = q => /BILLS?\(?S?\)? OF LADING|B\/L\b|SEA ?WAY ?BILL|WAYBILL|MULTIMODAL TRANSPORT DOC/.test(q);
+const NUMS = '(\\d+|ONE|TWO|THREE|FOUR|FIVE|SIX)';
+/* 一つの引用 → 形 (純粋) */
+export function blFormOf(quote){ const q0 = norm(quote);
+  /* 字が 1 字ずつ離れている = 語の切れ目が無い → 形は決めない (不明 · 画像で読み直す) */
+  if(SPACED_RE.test(q0)) return /BILLS?OFLADING|SEAWAYBILL|WAYBILL|B\/L/.test(compact(q0)) ? {type: null, allow: [], spaced: true, originals: null, set_of: null, copies: null, photocopies: null, consignee: null, notify: null, on_board: null, freight: null} : null;
+  let q = q0; if(!q || !isBlDoc(q)) return null;
+  q = q.replace(/^\s*(?:\+{1,3}|\d{1,2}\s*[.)/:\-](?!\s*\d)|\(\d{1,2}\))\s*/, '');
+  const head = q.split(/\bMADE OUT\b|\bSHOWING\b|\bMARKED\b|\bNOTIFY(?:ING)?\b|\bCONSIGNED\b/)[0];
+  const has = {SURRENDERED: /SURRENDER|TELEX[- ]?RELEASE/.test(head), SWB: /SEA ?WAY ?BILL|\bSWB\b/.test(head),
+    OBL: /\bORIGINALS?\b|FULL SET|\b[1-3] ?\/ ?[1-3]\b|\bOCEAN BILLS?|\bMARINE BILLS?|\bBILLS?\(?S?\)? OF LADING\b/.test(head)};
+  /* 「TELEX RELEASED OR SURRENDERED BILL OF LADING」 の BILL OF LADING は OBL ではない · 「NON NEGOTIABLE SEA WAYBILL」 = SWB */
+  if(has.SURRENDERED && !/\bORIGINALS?\b|FULL SET/.test(head) && !/\bOR (?:CLEAN )?(?:SHIPPED )?(?:ON BOARD )?(?:OCEAN |MARINE )?BILLS? OF LADING\b/.test(head.replace(/(?:TELEX[- ]?RELEASED?|SURRENDERED) (?:OR (?:TELEX[- ]?RELEASED?|SURRENDERED) )?BILLS? OF LADING/g, ''))) has.OBL = false;
+  if(has.SWB && !/\bORIGINALS?\b|FULL SET/.test(head) && !/BILLS? OF LADING/.test(head.replace(/(?:TELEX[- ]?RELEASED?|SURRENDERED) (?:OR (?:TELEX[- ]?RELEASED?|SURRENDERED) )?BILLS? OF LADING/g, ''))) has.OBL = false;
+  const allow = BL_FORM_ORDER.filter(k => has[k]); if(!allow.length) allow.push('OBL');
+  const f = {type: allow.length > 1 ? 'ANY' : allow[0], allow, originals: null, set_of: null, full_set: /FULL SET|FULL \(?\d\/\d\)? ?SET/.test(head) || undefined, copies: null, photocopies: null,
+    consignee: null, notify: null, on_board: /ON BOARD|SHIPPED ON BOARD|'ON BOARD'/.test(q), freight: (q.match(/FREIGHT (PREPAID|COLLECT)/) || [])[1] || null, mtd_ok: /MULTIMODAL TRANSPORT DOC/.test(head) || undefined, spaced: SPACED_RE.test(norm(quote)) || undefined};
+  let m = head.match(/\(?0?(\d)\s*\/\s*0?(\d)\)?\s*(?:SETS? )?(?:OF )?(?:ORIGINAL|CLEAN|SET)/) || head.match(/(?:FULL SET|ORIGINALS?)\s*(?:OF )?\(?0?(\d)\s*\/\s*0?(\d)\)?/) || head.match(/^\(?0?(\d)\s*\/\s*0?(\d)\)?/);
+  if(m){ f.originals = +m[1]; f.set_of = +m[2]; }
+  else if((m = head.match(new RegExp('\\b' + NUMS + '\\s+ORIGINALS?\\b')))) f.originals = num(m[1]);
+  else if(f.full_set) f.originals = 'FULL';
+  if(!allow.includes('OBL')) { f.originals = 0; f.set_of = null; f.full_set = undefined; }
+  m = head.match(new RegExp('(?:PLUS|AND)\\s+' + NUMS + '\\s+(?:COP(?:Y|IES)\\s+)?(?:OF\\s+)?NON[- ]?NEGOTIABLE')) || head.match(new RegExp(NUMS + '\\s+NON[- ]?NEGOTIABLE\\s+COP')) || head.match(new RegExp('AND\\s+0?' + NUMS + '\\s+COP(?:Y|IES)\\b'));
+  if(m && allow.includes('OBL')) f.copies = num(m[1].replace(/^0+/, '')) ;
+  m = head.match(new RegExp('\\b' + NUMS + '\\s+PHOTO ?COP(?:Y|IES)')) || (!allow.includes('OBL') ? head.match(new RegExp('\\b' + NUMS + '\\s+(?:NON[- ]?NEGOTIABLE\\s+)?COP(?:Y|IES)')) : null);
+  if(m) f.photocopies = num(m[1]);
+  m = q.match(/(?:MADE OUT|ISSUED|CONSIGNED)?\s*(?:OR ENDORSED )?TO (?:THE )?ORDER(?: OF (.+?))?(?= MARKED|,| NOTIFY| SHOWING| AND NOTIFY|$)/);
+  if(m && /ORDER/.test(m[0])) f.consignee = {kind: 'TO_ORDER', of: m[1] ? m[1].trim().replace(/[,.]$/, '') : null};
+  else if((m = q.match(/MADE OUT TO (?!(?:THE )?ORDER)([A-Z][A-Z .,&()'-]+?)(?= MARKED|,| NOTIFY|$)/))) f.consignee = {kind: 'NAMED', of: m[1].trim()};
+  else if(/SHOWING CONSIGNEE/.test(q)) f.consignee = {kind: 'NAMED', of: 'L/C の形式 (46A)'};
+  m = q.match(/NOTIFY(?:ING)?(?: PARTY)?\s*:?\s*(APPLICANT[^,.]*|[A-Z][^.]{3,120}?)(?=\.|, (?:MARKED|SHOWING|INDICATING)|$)/); if(m) f.notify = m[1].trim();
+  return f; }
+/* 2 つの形が同じか (判定に効くところだけ) */
+const formSig = f => f ? [f.spaced ? 'SPACED' : '', f.type, f.allow.join('+'), f.originals, f.set_of, f.copies, f.photocopies, f.consignee && f.consignee.kind].join('|') : '';
+/* 本体: rec (_READ) + txt (lc_text) → bl_form */
+export function blForm(rec, txt){ const T = textClauses(txt || ''), out = [];
+  const store = (rec.docs_46A || []).filter(d => d.doc_type === 'B/L' || isBlDoc(norm(d.quote)) && /^\s*\S{0,4}\s*(?:\d\/\d|FULL SET|ORIGINAL|CLEAN|THREE PHOTO|\d+ PHOTO|TELEX|SURRENDER|NON[- ]NEGOTIABLE SEA)/.test(norm(d.quote).replace(/^\s*(?:\+{1,3}|\d{1,2}\s*[.)/:\-](?!\s*\d))\s*/, '')));
+  const used = new Set();
+  for(const d of store){ const loc = (String(d.loc || '').match(/46A-\d+/) || [d.loc])[0]; used.add(loc);
+    const tq = T.items[loc] || '', ca = compact(d.quote), cb = compact(tq);
+    /* 片方が もう片方の 途中まで (引用の切れ) = 違いではない → 長い方で判定 */
+    const cut = cb && ca && ca !== cb && (cb.startsWith(ca.slice(0, -2)) || ca.startsWith(cb.slice(0, -2)));
+    const qa = cut && cb.length > ca.length ? tq : d.quote;
+    const a = blFormOf(qa), b = tq ? blFormOf(tq) : null;
+    if(!a) continue;
+    /* 判読の頭が無い (スキャンの L/C) = 保管所の 2 回判読 (agree) で決める */
+    const st = a.spaced || (b && b.spaced) ? '不明 (字が 1 字ずつ離れている — 画像で読み直す)' : !b ? (d.agree === true ? '確定' : '不明 (2回で違う)') : formSig(a) === formSig(b) ? '確定' : '不明 (2回で違う)';
+    const basis = !b ? 'store_2reads' : cut ? 'text (保管所の引用が途中まで)' : 'store+text';
+    out.push(Object.assign({}, a, {status: st, basis, loc, quote: norm(qa).slice(0, 400), other: st.startsWith('不明') && b ? {type: b.type, allow: b.allow, originals: b.originals, copies: b.copies, photocopies: b.photocopies, consignee: b.consignee && b.consignee.kind} : undefined})); }
+  /* 判読の頭にだけある B/L 項目 (保管所で 落ちた) */
+  Object.keys(T.items).filter(k => k.startsWith('46A') && !used.has(k)).forEach(k => { const q = norm(T.items[k]);
+    if(!/^\s*\S{0,4}\s*(?:\(?\d\/\d|FULL|ORIGINAL|CLEAN|THREE PHOTO|\d+ PHOTO|TELEX|SURRENDER)/.test(q.replace(/^\s*(?:\+{1,3}|\d{1,2}\s*[.)/:\-](?!\s*\d))\s*/, '')) || !isBlDoc(q)) return;
+    const a = blFormOf(T.items[k]); if(a) out.push(Object.assign({}, a, {status: '不明 (保管所に無い)', loc: k, quote: norm(T.items[k]).slice(0, 400)})); });
+  if(!out.length) return {type: null, allow: [], label: 'B/L · SWB', status: '不明 (B/L の項目なし)', items: []};
+  const main = out[0], f = {type: main.type, allow: main.allow.slice(), label: blFormLabel(main), status: out.every(o => o.status === '確定') ? '確定' : out.find(o => o.status !== '確定').status,
+    originals: main.originals, set_of: main.set_of, full_set: main.full_set, copies: main.copies, photocopies: main.photocopies,
+    consignee: main.consignee, notify: main.notify || (rec.bl && rec.bl.notify_text) || null, on_board: main.on_board, freight: main.freight || (rec.bl && rec.bl.freight) || null,
+    mtd_ok: main.mtd_ok, spaced: out.some(o => o.spaced) || undefined, loc: main.loc, quote: main.quote, items: out};
+  /* 形ごとの通数 (F2) — OBL = 原本 n/n + 写し · SWB / Surrendered = 写し n */
+  f.counts = {}; f.allow.forEach(k => { f.counts[k] = k === 'OBL' ? {originals: f.originals, set_of: f.set_of, copies: f.copies} : {photocopies: f.photocopies}; });
+  /* 47A: 1/3 原本を 買手へ直送 · HOUSE B/L 不可 · 46A の他の項目に 原本 1/3 直送 */
+  const all47 = (rec.conditions_47A || []).map(c => ({loc: c.no, q: norm(c.quote)}));
+  for(const c of all47){ let m = c.q.match(/(1\/3|ONE THIRD|ONE \(1\) ORIGINAL)\s*(?:SET\s*)?(?:OF\s*)?ORIGINAL\s*(?:B\/L|BILLS? OF LADING)/) || c.q.match(/1\/3 SET ORIGINAL B\/L/);
+    if(m && /SENT|SEND|DISPATCH|COURIER|FORWARD/.test(c.q)) f.direct = {part: '1/3', to: 'APPLICANT', loc: c.loc, quote: m[0]};
+    if(/HOUSE B\/L IS NOT ALLOWED|MUST USE MASTER B\/L/.test(c.q)) f.master_only = {loc: c.loc};
+    if(/STALE (?:B\/L|BILLS? OF LADING|DOCUMENTS?) (?:IS |ARE )?ACCEPTABLE/.test(c.q)) f.stale_ok = {loc: c.loc}; }
+  const t48 = T.head.find(h => h.tag === '48'); if(t48){ const m = norm(t48.quote).match(/(\d+)\s*DAYS/); if(m) f.presentation_days = +m[1]; }
+  if(f.direct && f.originals === 2 && f.set_of === 3) f.note = '原本 2/3 = 銀行 · 1/3 = 買手へ直送 (' + f.direct.loc + ')';
+  return f; }
+
 /* ─── 本体 ─────────────────────────────────────────── */
 /* rec = _READ の記録 (lc_read/1 · Amend 反映済み) · txt = lc_text · ai = {dkey: aiJudge の結果} (無ければ その条項は left = AI を呼ぶ側へ) */
 export function buildRequirements(rec, txt, opt){ opt = opt || {}; const ai = opt.ai || {}, ctx = mkCtx(rec);
@@ -330,7 +412,8 @@ export function buildRequirements(rec, txt, opt){ opt = opt || {}; const ai = op
   const counted = cls.filter(c => c.quote), unassigned = counted.filter(c => !c.rows.length).map(c => c.key);
   const coverage = {total: counted.length, assigned: counted.length - unassigned.length, rate: counted.length ? Math.round((counted.length - unassigned.length) / counted.length * 1000) / 10 : 100, unassigned};
   const unclear = ctx.rows.filter(r => r.status).map(r => r.id);
-  return {schema: REQ_SCHEMA, version: REQ_VER, lc_no: rec.lc_no || '', contract: rec.contract || '', rows: ctx.rows, clauses: cls, coverage, unclear, quote_bad: ctx.bad, left, by_doc: byDoc(ctx.rows, rec, clauses), done: coverage.rate === 100}; }
+  const bl_form = blForm(rec, txt);
+  return {schema: REQ_SCHEMA, version: REQ_VER, lc_no: rec.lc_no || '', contract: rec.contract || '', rows: ctx.rows, clauses: cls, coverage, unclear, quote_bad: ctx.bad, left, by_doc: byDoc(ctx.rows, rec, clauses), bl_form, doc_names: {BL: bl_form.label}, done: coverage.rate === 100}; }
 
 /* 書類ごと — ALL は その L/C が求める書類 (46A + 手形) に広げ 例外を除く · any_of は 先頭の書類に (いずれか と表示) */
 export function docsOf(rec, rows){ const s = new Set(); (rec.docs_46A || []).forEach(d => { const k = DOCMAP[d.doc_type]; s.add(k || 'LABEL'); });
@@ -360,7 +443,8 @@ export function reqMd(req){ const L = [];
   L.push('# ' + req.contract + ' 書類別の要件 (L/C ' + req.lc_no + ') — ' + REQ_SCHEMA + ' v' + REQ_VER, '');
   L.push('配分率 **' + req.coverage.rate + ' %** (' + req.coverage.assigned + ' / ' + req.coverage.total + ' 条項)' + (req.coverage.unassigned.length ? ' · 未配分 ' + req.coverage.unassigned.join(' · ') : '') + ' · 行 ' + req.rows.length + (req.unclear.length ? ' · 不明 ' + req.unclear.length : ''), '');
   const R = Object.fromEntries(req.rows.map(r => [r.id, r]));
-  for(const [k, name] of DOCS){ const ids = req.by_doc[k]; if(!ids || !ids.length) continue; L.push('## ' + name + ' (' + k + ')', '', '| ID | 条項 | 確認 | 内容 | 期待 | 例外 · 許容 | 重さ |', '|---|---|---|---|---|---|---|');
+  const f = req.bl_form; if(f) L.push('**B/L の形**: ' + f.label + ' — ' + f.status + (f.allow && f.allow.length ? ' · ' + f.allow.map(a => a === 'OBL' ? 'OBL 原本 ' + (f.originals == null ? '?' : f.originals) + (f.set_of ? '/' + f.set_of : '') + (f.copies ? ' + 写し ' + f.copies : '') : BL_FORM_NAME[a] + ' 写し ' + (f.photocopies == null ? '?' : f.photocopies)).join(' · ') : '') + (f.consignee ? ' · Consignee ' + (f.consignee.kind === 'TO_ORDER' ? 'TO ORDER' + (f.consignee.of ? ' OF ' + f.consignee.of : '') : f.consignee.of) : '') + (f.note ? ' · ' + f.note : '') + (f.master_only ? ' · HOUSE B/L 不可' : '') + (f.loc ? ' (' + f.loc + ')' : ''), '');
+  for(const [k, name0] of DOCS){ const ids = req.by_doc[k]; if(!ids || !ids.length) continue; const name = k === 'BL' && req.doc_names ? req.doc_names.BL : name0; L.push('## ' + name + ' (' + k + ')', '', '| ID | 条項 | 確認 | 内容 | 期待 | 例外 · 許容 | 重さ |', '|---|---|---|---|---|---|---|');
     ids.forEach(x => { const [id, how] = x.split(':'), r = R[id]; const e = r.expect == null ? '' : (typeof r.expect === 'string' ? r.expect : JSON.stringify(r.expect));
       L.push('| ' + id + (how === 'all' ? ' (全書類)' : how === 'any' ? ' (いずれか)' : '') + ' | ' + r.source + ' | ' + r.check + ' | ' + String(r.ja || '').replace(/\|/g, '/') + (r.status ? ' **' + r.status + '**' : '') + ' | ' + e.replace(/\|/g, '/').slice(0, 120) + ' | ' + [(r.except ? '除外 ' + r.except.join('/') : ''), (r.allow ? '許容 ' + r.allow.join('/') : '')].filter(Boolean).join(' ') + ' | ' + r.severity + ' |'); });
     L.push(''); }
