@@ -35,6 +35,11 @@ export function sourcesOf(view, raw, A1){
   String(view||'').split('\n').forEach(l=>{ const m=l.match(/^\s*AMEND(\d+)\s+:30:\s*info\s+(.+)$/); if(m){ const d=A1.swiftDate(m[2]); (am[m[1]]=am[m[1]]||{no:+m[1], file:null, date:null}).date=d||m[2].trim(); } });
   return {lc_pdf:base, amends:Object.values(am).sort((a,b)=>a.no-b.no)};
 }
+/* v1.2 (토르_44 · T3): 判読構造に :32B が無い (文字層が 1 字ずつ離れた L/C · 画像で読んだ L/C) → 原文の :32B の行 (字の間の空白を詰める) · SWIFT の金額は 「,」 が小数点 */
+export function amountFromRaw(raw){ const L=String(raw||'').split('\n').map(l=>{ const t=l.trim(); return /^(?:\S ){4,}\S/.test(t)?t.replace(/\s+/g,''):t; });
+  for(let i=0;i<L.length;i++){ if(!/^:?32B:/.test(L[i].replace(/\s/g,''))) continue;
+    for(const j of [i, i+1, i-1]){ const s=String(L[j]||'').replace(/\s/g,'').replace(/^:?32B:(?:CURRENCYCODE,?AMOUNT)?/,''), m=s.match(/^([A-Z]{3})(\d+(?:,\d*)?)(?![\d,])/); if(m) return {text:m[1]+m[2], currency:m[1], number:+m[2].replace(',','.'), from:'原文 :32B (字の間の空白を詰めた · T3)'}; } }
+  return null; }
 /* view の 1 タグ (「:32B: 名前 = 値」) — 判読構造から直接 (AI ではない) */
 export function viewTag(view, tag){ const re=new RegExp('^:'+tag+':\\s*([^=\\n]*?)\\s*=\\s*(.*)$','m'), m=String(view||'').match(re); return m?{label:m[1].trim(), value:m[2].trim(), line:m[0]}:null; }
 
@@ -144,7 +149,7 @@ export function assembleRecord(p, ACL){
     schema:SCHEMA, contract:p.contract, version:p.version, created_at:p.created_at,
     source:p.source,
     lc_no:V('lc_no'), issue_date:D('issue_date'), expiry_date:D('expiry'), expiry_place:expPlace, latest_shipment:D('latest_shipment'),
-    amount:amt?{text:amt.value, currency:am?am[1]:null, number:am?+am[2].replace(/,/g,''):null, from:'view :32B'}:null,
+    amount:amt?{text:amt.value, currency:am?am[1]:null, number:am?+am[2].replace(/,/g,''):null, from:'view :32B'}:amountFromRaw(raw),
     pol:{text:polT, any_japan:polT?ACL.LC_RULE.ANY_POL.test(polT):null}, pod:{text:podT, list:podT?ACL.lcPodSplit(podT):[]},
     tolerance:{text:V('tolerance'), pct:tol.pct},
     payment:{tenor_text:tenor, source_tag:tag, read_text:V('payment_term'), read_loc:pf.loc||null},

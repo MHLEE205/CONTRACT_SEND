@@ -52,8 +52,15 @@ bf=Q.blForm(recB, txtB.replace('FULL SET (3/3) OF ORIGINAL CLEAN SHIPPED','THREE
 bf=Q.blForm(Object.assign({}, recB, {docs_46A:[{doc_type:'B/L', loc:'46A-3', agree:false, quote:'3. FULL SET OF CLEAN ON BOARD OCEAN BILLS OF LADING'}]}), ''); ok(/^不明/.test(bf.status)&&bf.items[0].basis==='store_2reads','判読の頭が無い (スキャン) = 保管所の 2 回判読 agree で',bf);
 bf=Q.blForm(Object.assign({}, recB, {docs_46A:[{doc_type:'B/L', loc:'46A-3', agree:false, quote:'3. FULL SET (3/3) OF ORIGINAL CLEAN SHIPPED ON BOARD'}]}), txtB); ok(bf.status==='確定'&&/途中まで/.test(bf.items[0].basis),'保管所の引用が途中で切れている = 違いではない (長い方)',bf);
 const rB=Q.buildRequirements(recB, txtB, {ai}); ok(rB.bl_form&&rB.doc_names.BL==='B/L (OBL)'&&/B\/L の形\*\*: B\/L \(OBL\)/.test(Q.reqMd(rB))&&/## B\/L \(OBL\) \(BL\)/.test(Q.reqMd(rB)),'要件の結果に bl_form · 書類の束の名前 · 表',Q.reqMd(rB).slice(0,600));
-ok(Q.REQ_VER==='1.1','版 1.1');
+ok(Q.REQ_VER==='1.2','版 1.2');
 const src=require('fs').readFileSync(__dirname+'/../../tools/lc_req_lib.mjs','utf8');
 ok(!/\b(?:fs|fetch|process|require)\s*[.(]/.test(src.replace(/^\s*\/\/.*$/mg,'')),'純粋 (fs · fetch 0)');
 ok(!/@(?!example\.test)[a-z0-9-]+\.(?:com|jp|vn|id)\b/i.test(src),'実際の宛先 0');
+/* v1.2 (토르_44 T1 · T3) */
+{ const f={type:'OBL', allow:['OBL'], status:'不明 (2回で違う)', originals:'FULL', items:[{type:'OBL', allow:['OBL'], originals:'FULL', status:'不明 (2回で違う)', basis:'store_2reads', loc:'46A-2', quote:'FULL SET OF CLEAN ON BOARD BILLS OF LADING MADE OUT TO THE ORDER OF SAMPLE BANK', consignee:{kind:'TO_ORDER'}}]};
+  const q='+FULL SET OF CLEAN ON BOARD OCEAN BILLS OF LADING MADE OUT TO THE ORDER OF SAMPLE BANK MARKED FREIGHT PREPAID AND NOTIFY APPLICANT';
+  const a2=Q.blFormImage(f,[q,q],'46A-2'); ok(a2.status==='確定'&&a2.items[0].basis==='image_2reads'&&a2.type==='OBL'&&f.status.indexOf('不明')===0,'画像 2 回 同じ形 = 確定 (元は変えない)',a2.items[0]);
+  const b2=Q.blFormImage(f,[q,'3 PHOTOCOPIES OF NON-NEGOTIABLE SEA WAYBILL CONSIGNED TO SAMPLE BANK'],'46A-2'); ok(b2.status.indexOf('不明')===0&&b2.items[0].image&&/画像 2 回で違う/.test(b2.items[0].image.status),'画像 2 回で違う = 不明のまま',b2.items[0]);
+  const L=await import('../../tools/lc_read_lib.mjs'); const am=L.amountFromRaw('X\nU S D 1 2 3 4 5 ,\n: 3 2 B : C U R R E N C Y C O D E , A M O U N T\nY'), am2=L.amountFromRaw(':32B: CURRENCY CODE, AMOUNT\nUSD9876,50');
+  ok(am&&am.currency==='USD'&&am.number===12345&&am2&&am2.number===9876.5&&L.amountFromRaw('NO AMOUNT HERE')===null,'32B 原文 (字の間の空白 · SWIFT の 「,」 = 小数点)',[am,am2]); }
 console.log((fail?'FAIL':'PASS')+' lc_req — pass '+pass+' fail '+fail); process.exit(fail?1:0); })();

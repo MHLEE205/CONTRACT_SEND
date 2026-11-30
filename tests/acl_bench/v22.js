@@ -21,7 +21,7 @@ function mkAcl(cp, over){
 const run=(cp,over,opts)=>ACL.compareOne(mkAcl(cp,over),cp,opts||{});
 
 console.log('버전');
-ok(/version:'0\.22'/.test(SRC),'version 0.22');
+ok(/version:'0\.2[23]'/.test(SRC),'version 0.22 이상 (v0.23 = lc_read/2 읽기)');
 
 console.log('N29 D-03 기본값 = D-03 원문');
 const D03S=fs.existsSync(D03P)?fs.readFileSync(D03P,'utf8'):null;

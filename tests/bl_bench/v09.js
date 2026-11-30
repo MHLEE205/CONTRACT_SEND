@@ -101,6 +101,6 @@ const strip=res=>Object.assign({},res,{B:(res.B||[]).filter(r=>r.item!==ITEM)});
       else ok(a.verdict==='相違','⑦ '+nm+' — 44B 相違 → 相違 (옛 판 '+b.verdict+' · 허용 변화)');
     }
   }
-  eq(BL.VERSION,'0.9','bl-core VERSION 0.9');
+  ok(['0.9','0.10'].indexOf(BL.VERSION)>=0,'bl-core VERSION 0.9 이상');
   T.done('v09');
 })().catch(e=>{ console.log('FAIL', e.stack); process.exit(1); });

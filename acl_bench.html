@@ -140,6 +140,7 @@ tr.ab-d td{background:var(--surface)}
      読み P2 (ラベル 0 → 読取確認要 · Booking 末尾 「-」 · コンテナ = 番号 + チェックデジット · 港の後ろの数字 · コンテナ行数 ↔ 本数) · Shipper's Mail 空欄 = 参考 (D1) · 本船変更 = 相違のまま 「本船変更依頼」 (D5) ·
      担当者メールの判断 (本文の自分の部分 · B/L 段階の件名は除く · [ACL訂正依頼] タグ · 3 か月 jsonl) · L/C JSON 照合 (L/C 番号 · 日付 · 揚地 · 積地 · 原本通数 · Notify) — 違えば 相違 (D2 · D5) · しないこと: S/I 確認を分ける (P3) · 連絡先を参考 (P6) · HS 末尾 0 · 1 〜 2 文字の許容
    v0.13 (2026-11-23 指示書 D00 B/L 照合結果の保存 · 日本語化): 画面に出る文の韓国語をなくした (Shipper's Mail 空欄の参考 · 報告の 「制作」 · 説明) — 判定 · 結果は v0.12 と同じ
+   v0.23 (2026-11-30 指示書 THOR_44 T2): 試験画面の L/C 保管所の読み込みが lc_read/2 (要件付き) も受ける — エンジン (acl-core) の判定は変えない
    v0.21 (2026-11-25 指示書 THOR_22 N11 · 形さん): CP-A04 · 「L/C の文言で直す」 · S/I 推薦の支払条件 = 42C の 「支払条件の部分だけ」 (payTerm — 前の 「… WILL BE PAID AT」 · 後ろの 「AGAINST THE PRESENTATION …」 を外す · 中は L/C の文字そのまま · DAYS DAYS も)
    v0.20 (2026-11-25 指示書 THOR_19 ①-1 · ①-4 · 形さん P1 · 리나이 Q4): CP-A04 = L/C 42C の原文どおり (表記差は 空白 · 大文字小文字だけ · BL ↔ B/L ↔ BILL OF LADING · 足した文 = 相違 · 理由 cx42Diff) ·
      B/L ドラフト送付先メール (AI で決まらない) = 規則の値と 「?」 以外 全部同じなら 一致 (mailWild)
@@ -2346,7 +2347,7 @@ async function lcReadFor(contract){
   const key=String(contract||'').trim(); if(!/^[A-Za-z0-9\-]+$/.test(key)) return null;
   if(LC_READ_CACHE[key]===undefined) LC_READ_CACHE[key]=(async()=>{ const r=await graphFetch(drv()+'/root:/'+(LC_READ_DIR+'/'+key+'.json').split('/').map(encodeURIComponent).join('/')+':/content');
       if(r.status===404) return null; if(!r.ok) throw new Error('L/C 保管所 '+r.status);
-      const j=await r.json(); if(!j||j.schema!=='lc_read/1') throw new Error('L/C 保管所の形が違う ('+(j&&j.schema)+')'); return j; })().catch(e=>{ delete LC_READ_CACHE[key]; throw e; });
+      const j=await r.json(); if(!j||!/^lc_read\/[12]$/.test(j.schema||'')) throw new Error('L/C 保管所の形が違う ('+(j&&j.schema)+')'); return j; })().catch(e=>{ delete LC_READ_CACHE[key]; throw e; });
   return LC_READ_CACHE[key];
 }
 const FWD_CACHE = {};
@@ -2685,7 +2686,7 @@ function startPage(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'ACL 照合試験', version:'0.22', date:'2026-11-26',
+  sys:'D-00', name:'ACL 照合試験', version:'0.23', date:'2026-11-30',
   desc:'ACL (NACCS PDF) を座標で読み、COMPASS の S/I (sino 1) · ブッキング · コンテナ (セット) · 表示欄 (S/I ルールマスター) と 100% 照合 · 担当者メールの実績と突き合わせ (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/acl_bench.html',

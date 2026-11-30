@@ -6,7 +6,7 @@
 // 実際の取引の値はここに書かない (公開レポ)。
 
 export const REQ_SCHEMA = 'lc_req/1';
-export const REQ_VER = '1.1';
+export const REQ_VER = '1.2';
 export const FOOTER = '✦ Powered by LEENAI Automation System';
 
 /* 書類の コード → 表示 (順 = 画面の順) */
@@ -377,6 +377,15 @@ export function blForm(rec, txt){ const T = textClauses(txt || ''), out = [];
   const t48 = T.head.find(h => h.tag === '48'); if(t48){ const m = norm(t48.quote).match(/(\d+)\s*DAYS/); if(m) f.presentation_days = +m[1]; }
   if(f.direct && f.originals === 2 && f.set_of === 3) f.note = '原本 2/3 = 銀行 · 1/3 = 買手へ直送 (' + f.direct.loc + ')';
   return f; }
+/* v1.2 (토르_44 · T1): 画像で読み直した B/L 条項 (2 回 · 字の引用) → 2 回が同じ形 = 確定 (basis image_2reads · 形は画像の読み) · 違えば 不明のまま (読みは other に) */
+export function blFormImage(f, quotes, loc){ if(!f || !f.items || !f.items.length) return f; const out = JSON.parse(JSON.stringify(f)), i = Math.max(0, out.items.findIndex(x => !loc || x.loc === loc)), it = out.items[i];
+  const rd = (quotes || []).map(q => blFormOf(q)), ok = rd.length >= 2 && rd.every(x => x && !x.spaced) && rd.every(x => formSig(x) === formSig(rd[0]));
+  if(!ok){ it.image = {status: '不明 (画像 2 回で違う)', reads: rd.map(x => x ? formSig(x) : '')}; return out; }
+  const was = formSig(it), nw = Object.assign({}, it, rd[0], {status: '確定', basis: 'image_2reads', loc: it.loc, quote: norm(quotes[0]).slice(0, 400), image: {reads: 2, same_as_store: formSig(rd[0]) === was, store: was}});
+  delete nw.other; out.items[i] = nw;
+  if(i === 0){ ['type', 'originals', 'set_of', 'full_set', 'copies', 'photocopies', 'consignee', 'on_board', 'mtd_ok'].forEach(k => { out[k] = nw[k]; }); out.allow = nw.allow.slice(); out.label = blFormLabel(nw); out.quote = nw.quote; if(nw.notify) out.notify = nw.notify; if(nw.freight) out.freight = nw.freight;
+    out.counts = {}; out.allow.forEach(k => { out.counts[k] = k === 'OBL' ? {originals: out.originals, set_of: out.set_of, copies: out.copies} : {photocopies: out.photocopies}; }); }
+  out.status = out.items.every(o => o.status === '確定') ? '確定' : out.items.find(o => o.status !== '確定').status; if(out.spaced && !out.items.some(o => o.spaced)) delete out.spaced; return out; }
 
 /* ─── 本体 ─────────────────────────────────────────── */
 /* rec = _READ の記録 (lc_read/1 · Amend 反映済み) · txt = lc_text · ai = {dkey: aiJudge の結果} (無ければ その条項は left = AI を呼ぶ側へ) */
