@@ -112,7 +112,7 @@ export function buildRecord(r2, lcText, ctx){
   /* FREIGHT (情報) — 2 回の判読それぞれの B/L Consignee 指示 + B/L 書類の文から · 同じときだけ */
   const frOf=e=>{ const d=(e.docs||[]).find(x=>/B\/L|BILL/i.test(String(x.doc_type||''))), m=(String(rv(e,'bl_consignee')||'')+' '+String(d&&d.quote||'')).match(FREIGHT_RE); return m?m[1].toUpperCase():null; }, fr1=frOf(e1), freight=fr1===frOf(e2)&&fr1?fr1:null;
   return assembleRecord({contract:r2.no, version:1, created_at:now, source:{run, reads:2, image, retried:r2.retried||[false,false], lc_pdf:src.lc_pdf, lc_text:'lc_text/'+r2.no+'.txt', amends:src.amends},
-    view, image, fields, docs, c47:c47k, goods, freight, amend_history:hist}, ACL);
+    view, raw, image, fields, docs, c47:c47k, goods, freight, amend_history:hist}, ACL);
 }
 
 /* C3 — 「ALL OTHER TERMS (AND CONDITIONS) (OF THE CREDIT) REMAIN(S) UNCHANGED」 だけ (前後の 「/ADD/」 「.」 「BEST REGARDS …」 は除く) */
@@ -149,7 +149,7 @@ export function assembleRecord(p, ACL){
     schema:SCHEMA, contract:p.contract, version:p.version, created_at:p.created_at,
     source:p.source,
     lc_no:V('lc_no'), issue_date:D('issue_date'), expiry_date:D('expiry'), expiry_place:expPlace, latest_shipment:D('latest_shipment'),
-    amount:amt?{text:amt.value, currency:am?am[1]:null, number:am?+am[2].replace(/,/g,''):null, from:'view :32B'}:amountFromRaw(raw),
+    amount:amt?{text:amt.value, currency:am?am[1]:null, number:am?+am[2].replace(/,/g,''):null, from:'view :32B'}:amountFromRaw(p.raw),
     pol:{text:polT, any_japan:polT?ACL.LC_RULE.ANY_POL.test(polT):null}, pod:{text:podT, list:podT?ACL.lcPodSplit(podT):[]},
     tolerance:{text:V('tolerance'), pct:tol.pct},
     payment:{tenor_text:tenor, source_tag:tag, read_text:V('payment_term'), read_loc:pf.loc||null},
@@ -158,7 +158,7 @@ export function assembleRecord(p, ACL){
     bl:{consignee_text:consText, consignee_bank:fields.bl_consignee_bank.value, notify_text:notifyText, notify_is_applicant:nia, notify_name_words:nn?nn.words:null, originals:fields.bl_originals.value, freight:freight?String(freight).toUpperCase():null},
     po:V('po'), hs:V('hs'), port_45A:V('port_45A'), image,
     goods, docs_46A:docs, conditions_47A:c47, fields, checks
-  }, hist.length?{amend_history:hist}:{}, p.merge?{merge:p.merge}:{});
+  }, hist.length?{amend_history:hist}:{}, p.amend_unapplied&&p.amend_unapplied.length?{amend_unapplied:p.amend_unapplied}:{}, p.merge?{merge:p.merge}:{});
 }
 
 /* 判の管理 — 同じ内容 (created_at · version を除く) なら 判 そのまま · 違えば 前の判を _old/{契約}_v{n}.json へ · version + 1 */
@@ -169,9 +169,19 @@ export function sameContent(a,b){ const s=o=>JSON.stringify(Object.assign({},o,{
    Amend が変えた欄は Amend の原文 (lc_text の 「=== … (AMENDn) ===」 の部分) から コードで出す (AI ではない) — 토르_4 fielddiff.mjs の方法:
      MT707 のタグ (:46B → 46A · :47B → 47A · :45B → 45A · :32B · :44C · :31E → 31D · :59 · :50 …) + 文の 「FIELD 47A NO. 23」 「FIELD 46A POINT 1」 「DELETE 46A POINT 4」 「FIELD 45A LINE NO 3」 「FIELD 50」
      番号があれば その番号の欄だけ · 番号がなければ そのタグ全部。:47B: /ADD/ が 「ALL OTHER TERMS … UNCHANGED」 だけなら 47A は変えない (C3)。 */
-export const LC_READ_VER = '1.1';
+export const LC_READ_VER = '1.2';
 const AMEND_HEAD = new Set(['20','21','23','27','52A','31C','26E','30','22A','71N','79','72Z']);
-const AMEND_MT707 = {'45B':'45A','46B':'46A','47B':'47A','32B':'32B','33B':'32B','34B':'32B','31E':'31D','44C':'44C','44D':'44C','39A':'39A','44E':'44E','44F':'44F','44A':'44A','44B':'44B','59':'59','50':'50','42C':'42C','43P':'43P','43T':'43T','48':'48','49':'49','71D':'71D'};
+const AMEND_MT707 = {'45B':'45A','46B':'46A','47B':'47A','32B':'32B','33B':'32B','34B':'32B','31E':'31D','44C':'44C','44D':'44C','39A':'39A','44E':'44E','44F':'44F','44A':'44A','44B':'44B','59':'59','50':'50','42C':'42C','43P':'43P','43T':'43T','48':'48','49':'49','71D':'71D',
+  /* lc_read 1.2 (R32): Amend が 元のタグのまま (銀行の画面 「:31D: REPLACE …」 · MT707 の 31D 欄) でも対象 — 31D · 45A · 46A · 47A · 40E · 39B · 41A/41D · 42A/42D (AMEND_HEAD は従来どおり除く) */
+  '31D':'31D','45A':'45A','46A':'46A','47A':'47A','40E':'40E','39B':'39B','41A':'41A','41D':'41D','42A':'42A','42D':'42D'};
+/* 1.2: 銀行の画面の 「REPLACE」 「ADD」 「DELETE」 (+ /ADD/ 形) を頭から外す · 「UNCHANGED」 「NO CHANGE」 だけ = 変えない */
+const AM_ACT = /^\s*\/?(?:REPLACE|REPALL|ADD|DELETE)\/?(?=\s|$)\s*/i;
+const amBody = t => String(t||'').replace(AM_ACT,'');
+const amNoChange = t => { const b=amBody(t); return !stripUnchanged(b) || /^\s*(?:UNCHANGED|NO\s+CHANGES?)\s*\.?\s*$/i.test(b.replace(/\s+/g,' ')); };
+/* 1.2: Amend 原文から コードで値を出す欄 (1 行の日付だけ) — Amend が変えたのに 合わせた判が 前の値のまま = Amend の値 */
+const AM_DERIVE = {expiry:'31D', latest_shipment:'44C'};
+/* 1.2: 判定に使う欄のタグ (Amend にあって 合わせた判で keep のまま = amend_unapplied) */
+const AM_JUDGE = ['31D','44C','44E','44F','39A','42C','50','59','46A','45A'];
 const TAG_B2A = {'45B':'45A','46B':'46A','47B':'47A','31E':'31D','33B':'32B','34B':'32B'};
 /* 欄 → タグ (토르_4 fielddiff FIELDS と同じ) */
 export const FIELD_TAG = {lc_no:'20', issue_date:'31C', expiry:'31D', latest_shipment:'44C', port_loading:'44E', port_discharge:'44F', tolerance:'39A', payment_term:'42C', applicant_name:'50', applicant_address:'50', beneficiary:'59',
@@ -185,24 +195,59 @@ export function amendTargets(lcText, since){
   const {raw} = splitLcText(lcText), lines = String(raw||'').split('\n'), secs = [];
   let cur = null;
   lines.forEach(l=>{ const m=l.match(/^===\s+(.+?)\s+===\s*$/); if(m){ const a=m[1].match(/\(AMEND(\d+)\)$/); cur=a&&+a[1]>(+since||0)?{no:+a[1], lines:[]}:null; if(cur) secs.push(cur); return; } if(cur) cur.lines.push(l); });
-  const tags = {}, ev = [], skipped = [];
+  const tags = {}, ev = [], skipped = [], vals = {};
   const add = (t, n) => { const g=TAG_B2A[t]||t; (tags[g]=tags[g]||{nums:new Set()}); if(n!=null) tags[g].nums.add(+n); };
   for(const s of secs){
     const txt = s.lines.join('\n');
     /* MT707 のタグの塊 (次のタグ行 · TRAILER · 頁表示 まで) */
     let blk = null; const blocks = [];
-    s.lines.forEach(l=>{ const m=l.match(/^[ A-Z'.,/()-]*:(\d{2}[A-Z]?)(?:\s|$)(.*)$/); if(m){ blk={tag:m[1], body:[m[2]]}; blocks.push(blk); return; } if(/^\s*(TRAILER\b|---\s*Page)/.test(l)){ blk=null; return; } if(blk) blk.body.push(l); });
+    s.lines.forEach(l=>{ const m=l.match(/^[ A-Z'.,/()-]*:(\d{2}[A-Z]?):?(?:\s|$)(.*)$/); if(m){ blk={tag:m[1], body:[m[2]], head:l}; blocks.push(blk); return; } if(/^\s*(TRAILER\b|---\s*Page)/.test(l)){ blk=null; return; } if(blk) blk.body.push(l); });
     for(const b of blocks){ if(AMEND_HEAD.has(b.tag)||!AMEND_MT707[b.tag]) continue; const body=b.body.join('\n');
-      if(!stripUnchanged(body)){ skipped.push({amend:s.no, tag:b.tag, text:body.replace(/\s+/g,' ').trim()}); ev.push('AMEND'+s.no+' :'+b.tag+': UNCHANGED のみ → '+AMEND_MT707[b.tag]+' は変えない (C3)'); continue; }
-      add(AMEND_MT707[b.tag]); ev.push('AMEND'+s.no+' :'+b.tag+': → '+AMEND_MT707[b.tag]); }
+      if(amNoChange(body)){ skipped.push({amend:s.no, tag:b.tag, text:body.replace(/\s+/g,' ').trim()}); ev.push('AMEND'+s.no+' :'+b.tag+': UNCHANGED のみ → '+AMEND_MT707[b.tag]+' は変えない (C3)'); continue; }
+      add(AMEND_MT707[b.tag]); ev.push('AMEND'+s.no+' :'+b.tag+': → '+AMEND_MT707[b.tag]);
+      (vals[AMEND_MT707[b.tag]]=vals[AMEND_MT707[b.tag]]||[]).push({amend:s.no, tag:b.tag, text:amBody(b.body.join('\n')).replace(/\s+/g,' ').trim(), line:(b.head||'').trim()}); }
     for(const m of txt.matchAll(/FIELD\s+(\d{2}[A-Z]?)\b([^\n]{0,30})((?:\n[^\n]*){0,1})/g)){
       const n=(m[2].match(/(?:NO\.?|POINT|LINE\s+NO\.?)\s*(\d+)/)||[])[1]||(/READ AS/.test(m[2])&&(m[3].match(/^\s*\n?\s*(\d+)\s*[).]/)||[])[1])||null;
       add(m[1], n); ev.push('AMEND'+s.no+' FIELD '+m[1]+(n?' 番号 '+n:' (番号なし)')); }
     for(const m of txt.matchAll(/DELETE\s+(?:FIELD\s+)?(\d{2}[A-Z])\s+(?:POINT|NO\.?|LINE\s+NO\.?)\s*(\d+)/g)){ add(m[1], m[2]); ev.push('AMEND'+s.no+' DELETE '+m[1]+' '+m[2]); }
   }
   const out = {}; Object.keys(tags).forEach(t=>{ out[t]={nums:[...tags[t].nums].sort((a,b)=>a-b)}; });
-  return {amends:secs.map(s=>s.no), text:secs.map(s=>s.lines.join('\n')).join('\n'), tags:out, ev:[...new Set(ev)], skipped};
+  return {amends:secs.map(s=>s.no), text:secs.map(s=>s.lines.join('\n')).join('\n'), tags:out, ev:[...new Set(ev)], skipped, vals};
 }
+
+/* 1.2 (R32): Amend の 1 行日付の欄 (31D · 44C) — 合わせた判の日付 ≠ Amend 原文の日付 (最後の Amend) → Amend 原文の値 (コード · AI ではない)。
+   fields を直接直す · 直した欄の一覧を返す */
+export function amendDerive(fields, T, A1){ const out=[];
+  Object.entries(AM_DERIVE).forEach(([k, tag])=>{ const t=T.tags[tag], v=(T.vals||{})[tag]; if(!t||t.nums.length||!v||!v.length) return; const a=v[v.length-1], d=dateOf(A1, a.text); if(!d) return;
+    const f=fields[k]; if(f&&!f.check&&f.date===d) return;
+    const g={value:a.text, loc:'AMEND '+a.amend+' :'+a.tag, quote:a.line||a.text, agree:true, agree_basis:'amend_raw', quote_check:'ok', check:null, note:'Amend '+a.amend+' の原文 (:'+a.tag+') から (lc_read 1.2)', date:d, from:'amend', derived:'Amend 原文 :'+a.tag+' (コード)'};
+    out.push({field:k, tag, amend:a.amend, before:f?(f.date||f.value||null):null, after:d}); fields[k]=g; });
+  return out; }
+/* 1.2: Amend に出た判定用のタグで 合わせた判の欄が keep のまま → [{tag, amend:[n]}] (番号つきの対象は その番号の欄だけ) */
+export function amendUnapplied(fields, T, A1){ const res={};
+  Object.keys(FIELD_TAG).forEach(k=>{ const tag=FIELD_TAG[k], t=T.tags[tag], f=fields[k]; if(AM_JUDGE.indexOf(tag)<0||!t||!f||f.from!=='keep') return;
+    if(A1&&AM_DERIVE[k]===tag){ const v=(T.vals||{})[tag]||[], d=v.length?dateOf(A1, v[v.length-1].text):''; if(d&&f.date===d&&!f.check) return; }   /* Amend と同じ日付 = 反映済みと同じ */
+    if(t.nums.length){ const x=tagNum(f.loc,null); if(!(x.tag===tag&&x.num!=null&&t.nums.includes(x.num))) return; }
+    const am=((T.vals||{})[tag]||[]).map(v=>v.amend); res[tag]=[...new Set((res[tag]&&res[tag].amend||[]).concat(am.length?am:T.amends))].sort((a,b)=>a-b); });
+  return Object.keys(res).sort().map(tag=>({tag, amend:res[tag]})); }
+/* 1.2 (R32): 今の判 (Amend 反映済みのはず) を _text の Amend 原文だけで もう一度 合わせる (AI 0 · 新しい判読なし)
+   = 31D · 44C を Amend 原文で直す + 反映できない欄 (amend_unapplied) を付ける · ほかの欄 · 要件 (doc_requirements) は そのまま。変わらなければ null */
+export function remergeRecord(cur, lcText, ctx){
+  const {A1, now} = ctx, T=amendTargets(lcText, 0); if(!T.amends.length) return null;
+  const fields=clone(cur.fields||{}), fixed=amendDerive(fields, T, A1);
+  const prevT=new Set(Object.keys((cur.merge&&cur.merge.targets)||{}));
+  /* 前の合わせで対象だった欄 = 反映済み (keep でも その時の判断) · 新しく対象になった欄だけ keep → 反映できない */
+  const un=amendUnapplied(fields, {tags:Object.fromEntries(Object.entries(T.tags).filter(([t])=>!prevT.has(t))), vals:T.vals, amends:T.amends}, A1);
+  const unTags=un.map(u=>u.tag), oldUn=JSON.stringify(cur.amend_unapplied||[]);
+  if(!fixed.length && JSON.stringify(unTags)===oldUn) return null;
+  const r=clone(cur); r.fields=fields;
+  fixed.forEach(x=>{ if(x.field==='expiry'){ r.expiry_date=x.after; const ev=fields.expiry.value; r.expiry_place=String(ev).replace(/\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i,' ').replace(/^[\s,.:;]+|[\s,.:;]+$/g,'').replace(/\s+/g,' ').trim()||null; }
+    if(x.field==='latest_shipment') r.latest_shipment=x.after;
+    r.checks=(r.checks||[]).filter(c=>c.field!==x.field); if(r.merge&&r.merge.fields) r.merge.fields[x.field]='amend'; });
+  if(unTags.length) r.amend_unapplied=unTags; else delete r.amend_unapplied;
+  r.merge=Object.assign({}, r.merge||{}, {remerge:{tool:'lc_read '+LC_READ_VER+' (Amend 原文で もう一度 · AI 0)', at:now, amends:T.amends, targets:Object.fromEntries(Object.entries(T.tags).map(([t,v])=>[t, v.nums.length?v.nums:'all'])), fixed, unapplied:un}});
+  r.version=(+cur.version||1)+1; r.created_at=now;
+  return r; }
 
 /* 欄 · 要素の タグ と 番号 (AI の loc / no の書き方から — 「46A-3」 「AMEND 1 :46B → 46A-1」 「47A-23 (MT701)」 「45A-3（AMEND …）」) */
 function tagNum(s, deflt){ const t=String(s||''); let m=t.match(/(4[5-7][AB])\s*[-‐－]\s*(\d+)/); if(m) return {tag:TAG_B2A[m[1]]||m[1], num:+m[2]};
@@ -268,6 +313,9 @@ export function mergeRecords(O, N, lcText, ctx, opt){
     f.from=w; fields[k]=f; from[k]=w; if(w!=='keep') log[w].push('fields.'+k+' = '+String(JSON.stringify(f.value)).slice(0,80)); });
   Object.keys(O.fields||{}).concat(Object.keys(N.fields||{})).forEach(k=>{ if(!fields[k]){ const f=clone(O.fields[k]||N.fields[k]); f.from=O.fields[k]?'keep':'fill'; fields[k]=f; } });
 
+  /* 1.2 (R32): 31D · 44C = Amend 原文の日付 · 判定用の欄で keep のまま = amend_unapplied (隠さない) */
+  const fixed = amendDerive(fields, T, A1); fixed.forEach(x=>{ from[x.field]='amend'; log.amend.push('fields.'+x.field+' = '+x.after+' (Amend '+x.amend+' 原文 :'+x.tag+')'); });
+  const unap = amendUnapplied(fields, T, A1);
   const freight = (blAm||from.bl_consignee==='amend') ? (N.bl&&N.bl.freight) : ((O.bl&&O.bl.freight)||(N.bl&&N.bl.freight)||null);
   const hist = [].concat(O.amend_history||[], N.amend_history||[],
     (N.conditions_47A||[]).filter(c=>isUnchangedOnly(c.quote)).map(c=>({tag:'47A', no:c.no, quote:c.quote, why:'UNCHANGED のみ (47A 条件にしない)'})),
@@ -277,8 +325,8 @@ export function mergeRecords(O, N, lcText, ctx, opt){
   const source = Object.assign(clone(N.source), {run:'lc_read '+LC_READ_VER+' 合わせ (v'+O.version+' + v'+N.version+')'});
   const merge = {tool:'lc_read '+LC_READ_VER, at:now, old_version:O.version, new_version:N.version, old_run:O.source&&O.source.run, new_run:N.source&&N.source.run, since_amend:since, amends:T.amends,
     targets:Object.fromEntries(Object.entries(T.tags).map(([t,v])=>[t, v.nums.length?v.nums:'all'])), evidence:T.ev,
-    amend:log.amend, fill:log.fill, deleted:log.deleted, ignored_new:log.ignored_new, fields:from};
-  return assembleRecord({contract:N.contract, version:Math.max(+O.version||1, +N.version||1)+1, created_at:now, source, view, image:N.image, fields, docs, c47, goods, freight, amend_history:histU, merge}, ACL);
+    amend:log.amend, fill:log.fill, deleted:log.deleted, ignored_new:log.ignored_new, fields:from, fixed, unapplied:unap};
+  return assembleRecord({contract:N.contract, version:Math.max(+O.version||1, +N.version||1)+1, created_at:now, source, view, raw:splitLcText(lcText).raw, image:N.image, fields, docs, c47, goods, freight, amend_history:histU, amend_unapplied:unap.map(u=>u.tag), merge}, ACL);
 }
 
 /* MD (人が読む判) */
@@ -317,7 +365,8 @@ export function renderMd(r){
       '- 対象: '+(Object.entries(g.targets||{}).map(([t,v])=>t+(Array.isArray(v)?' '+v.join('/'):' 全部')).join(' · ')||'なし'));
     (g.amend||[]).forEach(x=>L.push('- Amend: '+esc(x)));
     (g.deleted||[]).forEach(x=>L.push('- 削除 (Amend): '+esc(x)));
-    (g.fill||[]).forEach(x=>L.push('- 空欄を埋めた: '+esc(x))); }
+    (g.fill||[]).forEach(x=>L.push('- 空欄を埋めた: '+esc(x)));
+    (r.amend_unapplied||[]).forEach(t=>L.push('- ⚠️ Amend を反映できない欄: '+esc(t)+' — 原文を確認')); }
   if((r.amend_history||[]).length){ L.push('','## Amend の記録 (条件にしない文)','');
     r.amend_history.forEach(h=>L.push('- '+esc(h.tag)+(h.no?' '+esc(h.no):'')+(h.amend?' AMEND'+h.amend:'')+' — '+esc(h.quote)+' ('+esc(h.why)+')')); }
   L.push('','## 確認が必要 ('+(r.checks||[]).length+')','');

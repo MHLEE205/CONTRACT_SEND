@@ -91,7 +91,7 @@ N.goods[0].quote='500 MT OCC (AS PER ORDER)';
   eq(M.goods.map(g=>g.from+':'+g.quote),['keep:500 MT OCC'],'2-15 45A — Amend 없음 → O 그대로');
   ok((M.amend_history||[]).some(h=>/UNCHANGED/.test(h.quote)),'2-16 UNCHANGED 문장은 amend_history 에만',M.amend_history);
   eq(M.merge.targets,{'46A':[1,3,4],'47A':[2],'50':'all'},'2-17 merge.targets 기록');
-  ok(/lc_read 1\.1/.test(M.source.run)&&M.merge.old_version===1&&M.merge.new_version===2,'2-18 source.run · merge 판 기록',M.source.run);
+  ok(/lc_read 1\.[12]/.test(M.source.run)&&M.merge.old_version===1&&M.merge.new_version===2,'2-18 source.run · merge 판 기록',M.source.run);
   eq([M.applicant.name, M.bl.consignee_text, M.lc_no, M.amount&&M.amount.number, M.payment.tenor_text],['SAMPLE PAPER JOINT STOCK COMPANY','TO THE ORDER OF SAMPLE BANK','TLC0001',100000,'60 DAYS AFTER SIGHT'],'2-19 윗단 (applicant · bl · lc_no · 32B · 42C) 은 합친 칸에서 다시 조립 (assembleRecord 1 곳)');
   ok(!M.checks.some(c=>c.field==='applicant_address'||c.field==='bl_originals'),'2-20 checks 도 합친 칸 기준 (Amend 로 채운 주소 · 원본 통수의 옛 check 없음)',M.checks);
   const md=L.renderMd(M); ok(/## Amend で変わった欄/.test(md)&&/空欄を埋めた: fields\.po/.test(md)&&/削除 \(Amend\)/.test(md)&&/## Amend の記録/.test(md),'2-21 MD 「Amend で変わった欄」 · 埋めた · 削除 · 記録',md.slice(-800));
