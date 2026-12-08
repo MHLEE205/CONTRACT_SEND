@@ -3,7 +3,7 @@
    node same_v02.js <v0.2.html> [v0.3.html] */
 const fs=require('fs'),path=require('path'),FX=require('./fixtures'),N=require('./fake_naccs'),R=require('./pdfread');
 const load=f=>new Function('module',fs.readFileSync(f,'utf8').match(/<script id="acl-core">([\s\S]*?)<\/script>/)[1]+';return ACL;')(undefined);
-const OLD=load(process.argv[2]), NEW=load(process.argv[3]||path.join(__dirname,'../../acl_bench.html'));
+const OLD=load(process.argv[2]), NEW=require('./v24util').asV23(load(process.argv[3]||path.join(__dirname,'../../acl_bench.html')));   // v0.24: HS Code(Main) 줄은 빼고 비교 (허용 변화)
 let pass=0,fail=0; const ok=(c,m,info)=>{ if(c){pass++;console.log('PASS',m);} else {fail++;console.log('FAIL',m,info===undefined?'':JSON.stringify(info).slice(0,700));} };
 /* v0.4: 다른 곳 ③ — 揚地 (Port of Discharge · Place of Delivery) 의 기대값 · 설명이 「ブッキング POD」 → 「S/I 의 값」 (지시서 v0.4 Step 3). 판정 (status · kind) 은 같아야 함 */
 const strip=c=>({verdict:c.verdict, items:c.items.filter(i=>i.group!=='B/L 種類'&&i.group!=='NACCS 表示欄').map(i=>{ const o=Object.assign({},i); delete o.wordBreak; o.detail=String(o.detail||'').replace(' (行末の折り返し)','');

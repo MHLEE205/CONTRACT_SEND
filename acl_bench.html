@@ -141,6 +141,8 @@ tr.ab-d td{background:var(--surface)}
      担当者メールの判断 (本文の自分の部分 · B/L 段階の件名は除く · [ACL訂正依頼] タグ · 3 か月 jsonl) · L/C JSON 照合 (L/C 番号 · 日付 · 揚地 · 積地 · 原本通数 · Notify) — 違えば 相違 (D2 · D5) · しないこと: S/I 確認を分ける (P3) · 連絡先を参考 (P6) · HS 末尾 0 · 1 〜 2 文字の許容
    v0.13 (2026-11-23 指示書 D00 B/L 照合結果の保存 · 日本語化): 画面に出る文の韓国語をなくした (Shipper's Mail 空欄の参考 · 報告の 「制作」 · 説明) — 判定 · 結果は v0.12 と同じ
    v0.23 (2026-11-30 指示書 THOR_44 T2): 試験画面の L/C 保管所の読み込みが lc_read/2 (要件付き) も受ける — エンジン (acl-core) の判定は変えない
+   v0.24 (2026-12-08 指示書 R24F · REQ-12 · REQ-13 · 形さん 「NAHA の ACL = DR」): ① HS Code(Main) を S/I の HS (最初の明細) と別に比べる (hsMainItem · 数字の前 6 桁 · 違えば 相違 · 後ろの桁だけ = 表記差 · 空欄 = 対象外) ·
+     ② D/R 様式 (B/L INSTRUCTIONS (Container Vessel Only) · 「ACL情報」 なし) = classifyFormat 'DR' · readDr (文字の位置で欄を読む → readNaccs と同じ形) · readAcl (様式で振り分け) · 様式にない欄 (NACCS 表示欄 · HS Code(Main)) = 対象外
    v0.21 (2026-11-25 指示書 THOR_22 N11 · 形さん): CP-A04 · 「L/C の文言で直す」 · S/I 推薦の支払条件 = 42C の 「支払条件の部分だけ」 (payTerm — 前の 「… WILL BE PAID AT」 · 後ろの 「AGAINST THE PRESENTATION …」 を外す · 中は L/C の文字そのまま · DAYS DAYS も)
    v0.20 (2026-11-25 指示書 THOR_19 ①-1 · ①-4 · 形さん P1 · 리나이 Q4): CP-A04 = L/C 42C の原文どおり (表記差は 空白 · 大文字小文字だけ · BL ↔ B/L ↔ BILL OF LADING · 足した文 = 相違 · 理由 cx42Diff) ·
      B/L ドラフト送付先メール (AI で決まらない) = 規則の値と 「?」 以外 全部同じなら 一致 (mailWild)
@@ -252,6 +254,7 @@ const ACL = (()=>{
     const all=(pages||[]).map(p=>pageText(p.items||[])).join('\n'), n=all.replace(/\s/g,'').length;
     if(n<20) return {format:'SCAN', why:'文字なし (スキャン)'};
     const one=norm(pageText((pages[0]||{}).items||[]));
+    if(isDr(pages)) return {format:'DR', why:'D/R (B/L Instructions 様式)'};   // v0.24 (R24F · REQ-13)
     if(/Number of Original B\(S\)\/L/i.test(one) && /Place of B\(S\)\/L Issue/i.test(one)) return {format:'NACCS', why:'NACCS 標準様式'};
     return {format:'OTHER', why:'NACCS 標準様式でない (その他の様式)'};
   }
@@ -263,13 +266,14 @@ const ACL = (()=>{
     return ls.map(l=>l.p.sort((a,b)=>a.x-b.x).map(p=>String(p.s).trim()).join(' '));
   }
   /* 句 = 同じ行で間が GAP 以下の項目をつないだもの {s,x1,x2,y} */
-  function phrases(items){
+  function phrases(items, lk){   // v0.24: lk = ラベル表 (D/R は drLabelKey · 省略 = NACCS)
+    lk=lk||labelKey;
     const ls=[]; (items||[]).filter(i=>String(i.s).trim()).slice().sort((a,b)=>(b.y-a.y)||(a.x-b.x)).forEach(it=>{ const l=ls.find(L=>Math.abs(L.y-it.y)<=LINE_TOL); if(l) l.p.push(it); else ls.push({y:it.y,p:[it]}); });
     const out=[];
     ls.forEach(l=>{ l.p.sort((a,b)=>a.x-b.x); let cur=null;
       l.p.forEach(it=>{ const s=String(it.s), x2=it.x+(+it.w||s.length*4);
         // ラベルと値が同じ行で近いとき、つないでラベルを壊さない (完成したラベル + 続き / 単独でラベルの項目 は別の句)
-        const joinBreaksLabel=cur && ((labelKey(cur.s)&&!labelKey(cur.s+' '+s)) || (labelKey(s)&&!labelKey(cur.s+' '+s)));
+        const joinBreaksLabel=cur && ((lk(cur.s)&&!lk(cur.s+' '+s)) || (lk(s)&&!lk(cur.s+' '+s)));
         if(cur && it.x-cur.x2<=GAP && !joinBreaksLabel){ cur.s+=(it.x-cur.x2>0.8||/\s$/.test(cur.s)?' ':'')+s; cur.x2=Math.max(cur.x2,x2); cur.items.push(it); }
         else { cur={s, x1:it.x, x2, y:l.y, items:[it]}; out.push(cur); } }); });
     out.forEach(p=>{ p.s=norm(p.s); });
@@ -305,8 +309,9 @@ const ACL = (()=>{
   const CODE_GAP = 25;   // v0.2: 値の行の右端に大きく離れて置かれた短い記号 (例「51」) = 小欄のコード — 本文に入れない
 
   /* ページを解析: 句 · ラベル (soft = 小見出し) */
-  function layout(items, pageW){
-    const ph=phrases(items); ph.forEach(p=>{ p.label=labelKey(p.s); p.soft=!!p.label&&SOFT.has(p.label); p.noise=!p.label&&isNoise(p.s); });
+  function layout(items, pageW, lk, soft){   // v0.24: lk · soft = D/R のラベル表 (省略 = NACCS)
+    lk=lk||labelKey; soft=soft||SOFT;
+    const ph=phrases(items, lk); ph.forEach(p=>{ p.label=lk(p.s); p.soft=!!p.label&&soft.has(p.label); p.noise=!p.label&&isNoise(p.s); });
     return {ph, labels:ph.filter(p=>p.label&&!p.soft), pageW:pageW||Math.max(612,...ph.map(p=>p.x2+1))};
   }
   /* セル (v0.2 — 実際の NACCS 座標で確認):
@@ -315,9 +320,9 @@ const ACL = (()=>{
      ・「-」 だけの句 = 記載なし の印 → 捨てる · 行の右端に CODE_GAP 以上離れた短い記号 → codes (本文に入れない)
      ・本文が空で inline に値があれば inline を本文に (例: Ref No. はラベルの右に値) */
   /* v0.4 (Step 5): lim = 値の始まりの右端 (Booking No. のみ — ラベルの右に区切り線のない小欄 「- 01 1」 がある) */
-  function cellOf(pg, L, lim){
-    const x1=L.x1-2, right=pg.labels.filter(o=>o!==L&&Math.abs(o.y-L.y)<=4&&o.x1>L.x1+5).reduce((m,o)=>Math.min(m,o.x1),pg.pageW+1), xr=right-1, x2=lim!=null?Math.min(xr,lim):xr;
-    const below=pg.labels.filter(o=>o!==L&&o.y<L.y-3&&o.x1<xr&&o.x2>x1).reduce((m,o)=>Math.max(m,o.y),-1e9);
+  function cellOf(pg, L, lim, opt){   // v0.24: opt = {xr (右端の上限), skip (下端に使わないラベル)} — D/R だけ · 省略 = v0.23 と同じ
+    const right0=pg.labels.filter(o=>o!==L&&Math.abs(o.y-L.y)<=4&&o.x1>L.x1+5).reduce((m,o)=>Math.min(m,o.x1),pg.pageW+1), right=opt&&opt.xr!=null?Math.min(right0,opt.xr):right0, x1=L.x1-2, xr=right-1, x2=lim!=null?Math.min(xr,lim):xr;
+    const below=pg.labels.filter(o=>o!==L&&o.y<L.y-3&&o.x1<xr&&o.x2>x1&&!(opt&&opt.skip&&opt.skip(o))).reduce((m,o)=>Math.max(m,o.y),-1e9);
     const bottom=below>-1e9?below+2:-1e9;
     const vals=[], inline=[], amb=[], side=[];
     pg.ph.forEach(p=>{ if(p===L||p.label||p.noise||p.y>L.y+2||p.y<=bottom) return;
@@ -380,6 +385,119 @@ const ACL = (()=>{
     const cnt=/^\d+$/.test(norm(tx('numberOf')))?+norm(tx('numberOf')):null;   // v0.2: 「Number of / Containers」 欄の数字 (予備)
     const tp=tx('totalPkgs').split(/\s+/).filter(x=>/^\d+$/.test(x));
     return {containers:m?+m[1]:cnt, containersBox:cnt, bales:tp.length?+tp[tp.length-1]:null, weight:num(tx('totalWeight')), measure:num(tx('totalMeasure'))};
+  }
+
+  /* ══════════ v0.24 (2026-12-08 指示書 R24F · REQ-13 · 形さん 「NAHA の ACL = DR」) D/R 様式 (B/L INSTRUCTIONS (Container Vessel Only)) ══════════
+     文字の取り出し順が バラバラ (NACCS の 「ラベルの次の行」 では 0 個) → 文字の位置 (x · y) で 欄の中の値を読み、readNaccs と同じ形 {fields, rows, totals} にする。
+     ・判別: 題 「B/L INSTRUCTIONS」 + 「Container Vessel Only」 · 「ACL情報」 なし · 大文字の 「NUMBER OF ORIGINAL B(S)/L」 (NACCS の ACL も同じ題の頁を持つ — 「ACL情報」 で分ける)
+     ・上の段 (当事者 · ブッキング · 港) = 左の列 (右端 = BOOKING NO. の x) と 右の列 · 下の段 = 同じ行の次のラベル (cellOf と同じ)
+     ・品名の表 (MARKS & NUMBERS … MEASUREMENT) = 見出しの x で 帯に分ける · コンテナ表 = 見出しの中心に一番近い列 + 中身 (英字 = 形態 · 数字 = 本数)
+     ・様式にない欄 (NACCS 表示欄 Way Bill · Received B/L · Freight As Arranged · Agent Signature · Shipper's Mail · HS Code(Main)) = conf 'NA' → 対象外 (naApply) */
+  const DR_LABELS = {shipper:['SHIPPER'], consignee:['CONSIGNEE'], notify:['NOTIFY PARTY'], alsoNotify:['ALSO NOTIFY PARTY'], booking:['BOOKING NO.'], masterBl:['B/L NO.'],
+    preCarriage:['PRE-CARRIAGE BY'], receipt:['PLACE OF RECEIPT','PLACE OF RECEIPT (SERVICE TYPE)'], vessel:['OCEAN VESSEL'], voy:['VOY.NO.','VOY. NO.'], pol:['PORT OF LOADING'], pod:['PORT OF DISCHARGE'],
+    delivery:['PLACE OF DELIVERY (SERVICE TYPE)','PLACE OF DELIVERY'], finalDest:["FINAL DESTINATION (for the Merchant's reference only)",'FINAL DESTINATION'],
+    marks:['MARKS & NUMBERS'], gPkgs:['NO. OF CONTAINERS'], gPkgs2:['OF PACKAGES','OR PACKAGES'], gKind:['KIND OF PACKAGES'], description:['DESCRIPTION OF GOODS'], gWeight:['GROSS WEIGHT'], gMeasure:['MEASUREMENT'],
+    particulars:['PARTICULARS FURNISHED BY SHIPPER'], totalContainers:['TOTAL NUMBER OF CONTAINERS'], inWords:['OR PACKAGES (IN WORDS)'],
+    prepaid:['PREPAID AT'], payable:['PAYABLE AT'], issuePlace:['PLACE OF B(S)/L ISSUE'], originals:['NUMBER OF ORIGINAL B(S)/L'],
+    wayBill:['WAYBILL'], received:['RECEIVED B/L'], freight:['FREIGHT AS ARRANGED'], agentName:['NEED AGENT NAME'], tel:['TEL'], fwdName:['FORWARDING NAME',"FORWARDER'S NAME"],
+    faxMail:['FAX NO.or E-MAIL ADDRESS (B/L','FAX NO.or E-MAIL ADDRESS','FAX NO.','E-MAIL ADDRESS'], exportRef:['EXPORT REFERENCES'], invoiceRef:['INVOICE'],
+    noOfInstr:['NO. OF B/L INSTRUCTIONS','NO. OF BL INSTRUCTIONS'], attach:['NO. OF ATTACH SHEET'], title:['B/L INSTRUCTIONS (Container Vessel Only)'],
+    cContainer:['CONTAINER NO.'], cSeal:['SEAL NO.'], cSize:['SIZE'], cType:['TYPE'], cNumber:['NUMBER'], cPkgs:['NO. OF PACKAGE(S)'], cPkgType:['PKG TYPE'], cCargo:['CARGO WT(KGS)','CARGO WT'], cTare:['TARE WT(KGS)','TARE WT'],
+    cGross:['GROSS WT'], cM3:['M3'], cTemp:['TEMP/DANGEROUS']};
+  const DR_KEY = {}; Object.keys(DR_LABELS).forEach(k=>DR_LABELS[k].forEach(t=>{ DR_KEY[t]=k; }));
+  const drLabelKey = s => DR_KEY[norm(String(s==null?'':s).normalize('NFKC'))]||null;   // NFKC: 「FORWAＲDING」 の全角 Ｒ
+  const DR_SOFT = new Set(['title','gPkgs2','inWords']);   // 見出しの続き — 欄の境目にしない
+  const DR_FIELDS = ['shipper','consignee','notify','alsoNotify','booking','masterBl','vessel','voy','receipt','pol','pod','delivery','finalDest','originals','issuePlace'];
+  const DR_NA = ['hsMain','wayBill','received','freight','agentSign','shipperMail','numberOf','refNo'];   // D/R に欄がない (NACCS だけ) → 対象外
+  const DR_GOODS = ['marks','gPkgs','gPkgs2','gKind','description','gWeight','gMeasure'];
+  const DR_COLS = ['cContainer','cSeal','cSize','cType','cNumber','cPkgs','cPkgType','cCargo','cTare','cGross','cM3','cTemp'];
+  const DR_UNIT = /^\(?(?:KGS?|M3|CBM|MT)\)?$/i;
+  const DR_MARK = /^[XxＸｘ×✕✓✔☒■]$/;   // チェック欄の印 (文字のとき) — 図形の印は読めない
+  function isDr(pages){ const all=(pages||[]).map(p=>(p.items||[]).map(i=>i.s).join(' ')).join(' ');
+    return /B\/L\s*INSTRUCTIONS/i.test(all)&&/Container\s+Vessel\s+Only/i.test(all)&&!/ACL\s*情報/.test(all.normalize('NFKC'))&&/NUMBER OF ORIGINAL B\(S\)\/L/.test(all); }
+  function readDr(pages){
+    const lays=(pages||[]).map(p=>layout(p.items||[], p.w, drLabelKey, DR_SOFT));
+    const find=k=>{ let hit=null; lays.some((pg,pi)=>{ const Ls=pg.ph.filter(l=>l.label===k).sort((a,b)=>b.y-a.y); if(Ls.length){ hit={pg, L:Ls[0], page:pi+1}; return true; } return false; }); return hit; };
+    const fields={}, NA=()=>({text:'', conf:'NA', page:null, dr:true});
+    DR_NA.forEach(k=>{ fields[k]=NA(); });
+    /* 品名の表の見出し — これより上の欄 = 上の段 (左右 2 列) */
+    const gh=DR_GOODS.map(find).filter(Boolean), goodsTop=gh.length?Math.max(...gh.map(h=>h.L.y)):-1e9;
+    const bk=find('booking'), X=bk?bk.L.x1:null;
+    DR_FIELDS.forEach(k=>{ const h=find(k); if(!h){ fields[k]=NA(); return; }
+      const upper=h.L.y>goodsTop+5&&X!=null&&h.L.x1<X-5, opt=upper?{xr:X, skip:o=>o.x1>=X-1}:null;
+      const c=cellOf(h.pg, h.L, null, opt); fields[k]={text:c.text, ys:c.ys, conf:c.conf, page:h.page, amb:c.amb, inline:c.inline, codes:c.codes, dr:true}; });
+    /* 品名の表 — 帯: 荷印 | 個数 | 品名 | 重量 | 容積 (見出しの x から) */
+    const dh=find('description');
+    ['marks','description','totalPkgs','totalWeight','totalMeasure'].forEach(k=>{ fields[k]=NA(); });
+    if(dh){ const pg=dh.pg, H=k=>{ const x=gh.find(h=>h.L.label===k&&h.pg===pg); return x?x.L:null; };
+      const top=Math.min(...gh.filter(h=>h.pg===pg).map(h=>h.L.y))-1.5, tc=find('totalContainers'), cc=find('cContainer');
+      const bottom=tc&&tc.pg===pg?tc.L.y+1:cc&&cc.pg===pg?cc.L.y+6:-1e9;
+      const pk=H('gPkgs'), kd=H('gKind')||dh.L, wt=H('gWeight'), ms=H('gMeasure');
+      const bPk=pk?pk.x1-5:-1e9, bDesc=kd.x1-5, bW=wt?(dh.L.x2+wt.x1)/2:1e9, bM=ms?((wt?wt.x2:dh.L.x2)+ms.x1)/2:1e9;
+      const band=p=>p.x1<bPk?'marks':p.x1<bDesc?'totalPkgs':p.x1<bW?'description':p.x1<bM?'totalWeight':'totalMeasure';
+      const B={marks:[], totalPkgs:[], description:[], totalWeight:[], totalMeasure:[]};
+      pg.ph.forEach(p=>{ if(p.label||p.noise||p.y>=top||p.y<=bottom||p.s==='-'||DR_UNIT.test(p.s)) return; B[band(p)].push(p); });
+      Object.keys(B).forEach(k=>{ const ls=[]; B[k].sort((a,b)=>(b.y-a.y)||(a.x1-b.x1)).forEach(p=>{ const l=ls.find(q=>Math.abs(q.y-p.y)<=LINE_TOL); if(l) l.p.push(p); else ls.push({y:p.y,p:[p]}); });
+        fields[k]={text:ls.map(l=>l.p.map(p=>p.s).join(' ')).join('\n'), ys:ls.map(l=>l.y), conf:'SURE', page:dh.page, amb:[], inline:[], codes:[], dr:true}; });
+      if(!pk) fields.totalPkgs=NA(); if(!wt) fields.totalWeight=NA(); if(!ms) fields.totalMeasure=NA(); if(!H('marks')) fields.marks=NA(); }
+    /* 合計 (英語) — TOTAL NUMBER OF CONTAINERS の右 · 次の段 (PREPAID AT …) より上 */
+    const tc=find('totalContainers');
+    if(tc){ const pg=tc.pg, iw=pg.ph.filter(p=>p.label==='inWords'&&Math.abs(p.y-tc.L.y)<12), xl=Math.max(tc.L.x2,...iw.map(p=>p.x2))+2;
+      const nx=pg.labels.filter(o=>o.y<tc.L.y-3&&['prepaid','payable','issuePlace','originals'].indexOf(o.label)>=0).reduce((m,o)=>Math.max(m,o.y),-1e9);
+      const ps=pg.ph.filter(p=>!p.label&&!p.noise&&p.x1>=xl&&p.y<=tc.L.y+2&&p.y>nx+2).sort((a,b)=>(b.y-a.y)||(a.x1-b.x1));
+      fields.totalContainers={text:ps.map(p=>p.s).join(' '), conf:'SURE', page:tc.page, amb:[], inline:[], codes:[], dr:true}; }
+    else fields.totalContainers=NA();
+    /* チェック欄 (WAYBILL · RECEIVED B/L · FREIGHT AS ARRANGED · NEED AGENT NAME) — 文字の印 (X 等) があれば true · なければ null (図形の印は 文字で読めない) */
+    const checks={}; ['wayBill','received','freight','agentName'].forEach(k=>{ const h=find(k); if(!h) return;
+      const m=h.pg.ph.some(p=>DR_MARK.test(String(p.s).trim())&&Math.abs(p.y-h.L.y)<=4&&p.x1>=h.L.x1-16&&p.x1<=h.L.x2+2); checks[k]=m?true:null; });
+    /* コンテナ表 — 見出しの中心に一番近い列 · 見出しのない頁は前の頁の列 */
+    let cols=null; const rows=[];
+    lays.forEach((pg,pi)=>{
+      const c0=pg.ph.filter(l=>l.label==='cContainer').sort((a,b)=>b.y-a.y)[0];
+      if(c0){ cols=DR_COLS.map(k=>{ const L=pg.ph.filter(l=>l.label===k&&Math.abs(l.y-c0.y)<=10).sort((a,b)=>b.y-a.y)[0]; return L?{k, c:(L.x1+L.x2)/2, y:L.y}:null; }).filter(Boolean);
+        if(!cols.some(c=>c.k==='cNumber')){ const p=cols.find(c=>c.k==='cPkgs'); if(p) p.k='cNumber'; } }
+      if(!cols) return; const inherited=!c0, headY=c0?Math.min(...cols.map(c=>c.y)):1e9, items=(pages[pi].items||[]);
+      const anchors=[]; items.forEach(it=>{ tokensOn([it], it.y).forEach(t=>{ if(ISO.test(t.s)&&it.y<headY-2) anchors.push({s:t.s, y:it.y}); }); });
+      anchors.sort((a,b)=>b.y-a.y).forEach(a=>{
+        const by={}; tokensOn(items, a.y).filter(t=>!isNoise(t.s)).forEach(t=>{ const cx=t.x+t.w/2; let best=null; cols.forEach(c=>{ if(!best||Math.abs(c.c-cx)<Math.abs(best.c-cx)) best=c; }); (by[best.k]=by[best.k]||[]).push(t.s); });
+        const g=k=>by[k]||[], isN=x=>/^\d+$/.test(x), mid=g('cType').concat(g('cNumber')), bl=mid.filter(isN);
+        const row={page:pi+1, container:a.s, seal:g('cSeal').concat(g('cContainer').filter(x=>!ISO.test(x)&&!isN(x))).join(' '), type:mid.filter(x=>!isN(x)).join(' '), size:g('cSize').filter(isN).join(' '),
+          kind:g('cPkgType').join(' '), bales:bl.length?+bl[bl.length-1]:null, cargo:num(g('cCargo').join(' ')), measure:num(g('cM3').join(' ')), tare:num(g('cTare').join(' ')), gross:num(g('cGross').join(' ')), inherited};
+        row.conf=(row.seal&&row.bales!=null&&row.cargo!=null)?'SURE':'AMBIGUOUS';
+        rows.push(row); });
+    });
+    const fullText=(pages||[]).map(p=>pageText(p.items||[])).join('\n');
+    return {fields, rows, totals:naccsTotals(fields, fullText), fullText, format:'DR', dr:{form:'B/L INSTRUCTIONS (Container Vessel Only)', checks}};
+  }
+  /* 様式で振り分け (書類ツール · 試験画面 — 文字のある ACL) — DR = readDr · それ以外 = readNaccs */
+  function readAcl(pages, fmt){ return (fmt||(isDr(pages)?'DR':''))==='DR'?readDr(pages):readNaccs(pages); }
+  const TEXT_FORMATS = ['NACCS','DR'];   // 文字で読む様式 (AI なし)
+  const DR_JA = {label:'D/R (B/L Instructions 様式)', read:'文字の位置で読む', checks:{wayBill:'WAYBILL', received:'RECEIVED B/L', freight:'FREIGHT AS ARRANGED', agentName:'NEED AGENT NAME'},
+    on:'☒', off:'印なし', offNote:'図形の印は文字で読めない — ACL を開いて確認', note:'D/R 様式 — NACCS 表示欄 (Way Bill · Received B/L · Freight As Arranged · Agent Signature · Shipper\'s Mail) · HS Code(Main) は この様式にない = 対象外'};
+  /* ══════════ v0.24 (R24F · REQ-12) HS Code(Main) ↔ S/I の HS (最初の明細) — 数字の前 6 桁 · Description の中の HS は今までどおり (SRC_FIELDS.hs) ══════════ */
+  const HS_MAIN = {group:'S/I 文面', key:'hsMain', label:'HS Code(Main)', DIFF:'ACL の HS Code(Main) {a} ≠ S/I の HS {s}', NOTE:'前 6 桁は同じ · 後ろの桁だけ違う (ACL {a} · S/I {s})',
+    BLANK:'ACL の HS Code(Main) が空欄 — 対象外', NOFIELD:'ACL に HS Code(Main) の欄がない — 対象外', NOSI:'S/I に HS コードがない — 比べない', SHORT_SI:'S/I の HS が 6 桁未満 — 比べない', SHORT_ACL:'ACL の HS Code(Main) {a} に 6 桁の数字がない (S/I の HS {s})'};
+  const hsText = s => String(s==null?'':s).normalize('NFKC').replace(/^\s*H\.?\s*S\.?\s*(?:CODE)?\s*(?:NO\.?)?\s*[:：.]?\s*/i,'').trim();
+  const hsDigits = s => hsText(s).replace(/\D/g,'');
+  /* S/I の HS — ① 明細の crcf9_hs_code (最初の明細 = Main) ② 空なら S/I の文 (品名 · B/L 文言 1 · 2) の 「HS CODE …」 か 「#」 で区切った 数字だけの欄 (実データ 「WASTE PAPER#{8 桁の HS}#…KGS」) */
+  const HS_SEG = /^\d{4}[\s.\-]?\d{2}(?:[\s.\-]?\d{2}){0,2}$/;
+  function siHsOf(parts){ const get=k=>{ const p=(parts||[]).find(x=>x[0]===k); return String(p&&p[1]||''); };
+    const first=get('hs').split('\n').map(x=>x.trim()).filter(Boolean)[0]; if(first) return {text:hsText(first), src:'hs'};
+    for(const k of ['product','bl1','bl2']){ const t=get(k).normalize('NFKC'), m=t.match(/H\.?\s*S\.?\s*CODE\s*(?:NO\.?)?\s*[:：.]?\s*(\d{4}(?:[\s.\-]?\d{2}){1,3})/i); if(m) return {text:m[1].trim(), src:k};
+      const seg=t.split(/#|\n/).map(x=>x.trim()).find(x=>HS_SEG.test(x)); if(seg) return {text:seg, src:k}; }
+    return {text:'', src:''}; }
+  const HS_SRC = {hs:'', product:'S/I 品名の中の HS', bl1:'S/I B/L 文言 1 の中の HS', bl2:'S/I B/L 文言 2 の中の HS'};
+  function hsMainItem(f, parts){
+    const S=siHsOf(parts), si=S.text, av=f?dash(f.text||'').trim():'', src=HS_SRC[S.src]||'';
+    const mk=(st,d,k)=>({group:HS_MAIN.group, key:HS_MAIN.key, label:HS_MAIN.label, status:st, expected:si, actual:av, detail:[d||'',src].filter(Boolean).join(' · '), kind:k||''}), T=t=>t.replace('{a}',av||'(空欄)').replace('{s}',si||'(なし)');
+    if(!f||f.conf==='NA'||f.conf==='MISSING') return mk('INFO',HS_MAIN.NOFIELD);
+    if(f.conf!=='SURE') return mk('READ_CHECK','読めず ('+(f.conf==='AI_DIFF'?'AI 2 回の判読が違う':'位置あいまい')+')','読取確認要:'+HS_MAIN.label);
+    if(!av) return mk('INFO',HS_MAIN.BLANK);
+    const s=hsDigits(si), a=hsDigits(av);
+    if(!s) return mk('INFO',HS_MAIN.NOSI); if(s.length<6) return mk('INFO',HS_MAIN.SHORT_SI);
+    if(a.length<6) return mk('DIFF',T(HS_MAIN.SHORT_ACL),'相違:'+HS_MAIN.label);
+    if(a.slice(0,6)!==s.slice(0,6)) return mk('DIFF',T(HS_MAIN.DIFF),'相違:'+HS_MAIN.label);
+    const r=x=>x.slice(6).replace(/0+$/,''); return r(a)===r(s)?mk('MATCH'):mk('NOTATION',T(HS_MAIN.NOTE),'表記差:'+HS_MAIN.label);
   }
 
   /* ══════════ v0.14 (2026-11-23 指示書 MAC-THOR_6 C4 · 형님 D2) スキャン ACL — AI で 2 回読む ══════════
@@ -1101,7 +1219,7 @@ const ACL = (()=>{
     const OA=overflowJoin(OV_KEYS.reduce((o,k)=>(F0[k]&&(o[k]=F0[k].text||''),o),{}), F0.description&&F0.description.text||'', F0.description&&F0.description.ys);
     const F={}; Object.keys(F0).forEach(k=>{ F[k]=Object.assign({},F0[k]); if(k in OA.texts) F[k].text=OA.texts[k]; }); if(F.description) F.description.text=OA.desc;
     /* v0.15 (G9): 乙仲様式で 航海番号の欄がない (本船の欄に一緒) → 航海 = 空 として 本船の欄だけで比べる */
-    const OTH=!!(acl.ai&&acl.ai.other); if(OTH&&F.voy&&F.voy.conf==='NA'&&F.vessel&&F.vessel.conf==='SURE') F.voy={text:'', conf:'SURE', page:null, ai:true, naJoin:true};
+    const DR=acl.format==='DR', OTH=!!(acl.ai&&acl.ai.other)||DR;   /* v0.24 (R24F): D/R 様式 = 乙仲様式と同じ 「様式にない欄 = 対象外」 (AI なし) */ if(OTH&&F.voy&&F.voy.conf==='NA'&&F.vessel&&F.vessel.conf==='SURE') F.voy={text:'', conf:'SURE', page:null, ai:true, naJoin:true};
     const SI_OV=['shipper','consignee','notify','marks'], OS=overflowJoin(SI_OV.reduce((o,k)=>(o[k]=ex0[k]||'',o),{}), ex0.description||'', null, ex0.descStarts);   // v0.22 (N28): S/I の 「**」 = その欄の中だけ
     const ex1=Object.assign({},ex0,OS.texts,{description:OS.desc}), siJoin=t=>ovJoinText(t, OS.paras, null);
     /* v0.7 (형님 D3): S/I の日本語の行 = 乙仲への指示 — 欄別比較 · 最終確認 から外す */
@@ -1251,6 +1369,8 @@ const ACL = (()=>{
       const it=items[items.length-1]; if(r.ops) it.ops=r.ops; if(r.wordBreak||(r.ops||[]).some(o=>o.t==='ws')) it.wordBreak=true;
       if(dc) it.desc={n:dc.n, missing:dc.missing.map(x=>({text:x.text, src:SRC[x.src][0], col:SRC[x.src][1]})), extra:dc.extra};   // v0.6
       if(k==='description'&&(OA.used.length||OS.used.length)) it.join={acl:OA.used.length?{raw:F0.description&&F0.description.text||'', removed:OA.used}:null, si:OS.used.length?{raw:ex0.description||'', removed:OS.used}:null}; else ovTag(k); });
+    /* v0.24 (R24F · REQ-12): HS Code(Main) — Description の中の HS とは別に S/I の HS (最初の明細) と比べる (前 6 桁) */
+    { const it=hsMainItem(F.hsMain, ex.si&&ex.si.cr49f_s_iid?descParts(ex.si,cp):[]); items.push(it); if(it.kind) kind(it.kind); }
     // 6. v0.3 NACCS 表示欄 6 つ — 期待値 = master_si_rule (acl_*) · 空欄も値 · 規則なし → 規則未登録 (参考)
     dispItems(F, opts.rules, opts.meta||cp.meta, {si:ex.si}).forEach(d=>{ items.push(d); if(d.kind) kind(d.kind); });
     // 7. XX 残存
@@ -1285,13 +1405,16 @@ const ACL = (()=>{
     if(readFail(F0)){ items.forEach(i=>{ if(i.status==='DIFF'||i.status==='DROP'||i.status==='ADD'){ if(i.kind&&kinds[i.kind]){ kinds[i.kind]--; if(!kinds[i.kind]) delete kinds[i.kind]; } i.status='READ_CHECK'; i.detail='ACL のラベルを 1 つも読めない — '+(i.detail||''); i.kind='読取確認要:ラベルなし'; kind(i.kind); } }); }
     /* v0.14: スキャン AI 判読 — 参考の行 (判定は変えない) + 結果に ai */
     if(acl.ai&&!OTH){ const nd=acl.ai.diffFields.length+acl.ai.diffRows.length; items.unshift({group:'読取',key:'ai:scan',label:SCAN_AI.label,status:'INFO',expected:'',actual:'AI '+acl.ai.reads+' 回',detail:'スキャン ACL を AI で 2 回読み、同じ値の欄だけ照合'+(nd?' · 2 回で違う '+nd+' か所 = 読取確認要':''),kind:''}); }
-    if(OTH){ const nd=acl.ai.diffFields.length+acl.ai.diffRows.length; items.unshift({group:'読取',key:'ai:other',label:SCAN_AI.otherLabel,status:'INFO',expected:'',actual:'AI '+acl.ai.reads+' 回 · 様式 '+(acl.ai.form||'(名前なし)'),detail:'乙仲の独自様式の ACL を AI で 2 回読み、同じ値の欄だけ照合 · 様式にない欄 '+naList.length+' = 対象外'+(nd?' · 2 回で違う '+nd+' か所 = 読取確認要':''),kind:''}); }
+    if(DR){ const ck=(acl.dr&&acl.dr.checks)||{}, ks=Object.keys(DR_JA.checks).filter(k=>k in ck), cl=ks.map(k=>DR_JA.checks[k]+' '+(ck[k]?DR_JA.on:DR_JA.off));
+      items.unshift({group:'読取',key:'read:dr',label:DR_JA.label,status:'INFO',expected:'',actual:DR_JA.read+(cl.length?' · '+cl.join(' · '):''),detail:DR_JA.note+' · 様式にない欄 '+naList.length+' = 対象外'+(ks.some(k=>!ck[k])?' · チェック欄: '+DR_JA.offNote:''),kind:''}); }
+    if(OTH&&!DR){ const nd=acl.ai.diffFields.length+acl.ai.diffRows.length; items.unshift({group:'読取',key:'ai:other',label:SCAN_AI.otherLabel,status:'INFO',expected:'',actual:'AI '+acl.ai.reads+' 回 · 様式 '+(acl.ai.form||'(名前なし)'),detail:'乙仲の独自様式の ACL を AI で 2 回読み、同じ値の欄だけ照合 · 様式にない欄 '+naList.length+' = 対象外'+(nd?' · 2 回で違う '+nd+' か所 = 読取確認要':''),kind:''}); }
     /* v0.19 (E-V3): 3 回目で確定した欄 · 決まらない欄 — 行に印 (画面は 「3 回目で確定」 · 切り抜き画像 + 2 回の値) · 判定は変えない */
     items.forEach(i=>{ const k=String(i.key||'').replace(/^disp:/,''), f=F[k]; if(!f||!f.ai) return; if(f.r3==='確定'){ i.r3={st:'確定', how:f.r3how||'', value:f.r3v, amb:f.amb, crop:f.crop||''}; i.detail=(i.detail?i.detail+' · ':'')+'AI 3 回目で確定 ('+(f.r3how||'')+')'; }
       else if(f.r3&&f.conf==='AI_DIFF') i.r3={st:'未定', value:f.r3.value, value2:f.r3.value2, amb:f.amb, crop:f.r3.crop||''}; });
     const out={verdict:verdictOf(items), items, kinds, sets:sc, xx, final, siTentative:tent, expected:{sino:ex.sino, booking:ex.booking}};
     if(CPR) out.cp=CPR;
     if(acl.ai) out.ai=acl.ai;
+    if(DR) out.dr=acl.dr;
     if(OTH){ out.na=naList; if(ctList.length) out.ctRef=ctList; if(prList.length) out.printed=prList; }
     return out;
   }
@@ -1311,7 +1434,7 @@ const ACL = (()=>{
   const NA_MAP = {booking:['booking'], masterBl:['masterBl'], vessel:['vessel','voy'], receipt:['receipt'], pol:['pol'], pod:['pod'], delivery:['delivery'],
     shipper:['shipper'], consignee:['consignee'], notify:['notify'], alsoNotify:['alsoNotify'], description:['description'], marks:['marks'],
     'disp:wayBill':['wayBill'], 'disp:received':['received'], 'disp:originals':['originals'], 'disp:freight':['freight'], 'disp:agentSign':['agentSign'], 'disp:shipperMail':['shipperMail'],
-    'lc:originals':['originals'], 'lc:consignee_acl':['consignee'], 'total:containers':['totalContainers','numberOf'], 'total:bales':['totalPkgs'], 'total:weight':['totalWeight'], 'instr:cntr':['description']};
+    'lc:originals':['originals'], 'lc:consignee_acl':['consignee'], hsMain:['hsMain'], 'total:containers':['totalContainers','numberOf'], 'total:bales':['totalPkgs'], 'total:weight':['totalWeight'], 'instr:cntr':['description']};
   const NA_NOTE = 'この様式に欄がない — 対象外 (相違にしない)';
   /* v0.16 (E-2 형님 D2 「(가)」): 乙仲様式で 欄の印刷ラベルに 「Combined Transport」 が付く Place of Receipt / Delivery — ACL が空欄 (S/I に値) = 参考 (INFO) · 値があって違う = 今までどおり 相違 */
   const CT_ONLY = {keys:['receipt','delivery'], label:/COMBINED\s*TRANSPORT/i, note:'複合輸送 (Combined Transport Only) の欄が空欄 — 参考 (相違にしない)',
@@ -2278,6 +2401,7 @@ const ACL = (()=>{
     /* v0.7 */ JP_RE, CNTR_INSTR, isCntrInstr, jpSplit, cntrListed, CNTR_OK, CNTR_NG,
     /* v0.6 */ DATE_MON, DATE_FORMS, findDates, NUM_LABELS, findNums, numRe, hasNum, canonMarks, lineItems, SRC, SRC_GROUP, SRC_FIELDS, CONTENT_KEYS, SEARCH_ONLY, descParts, siItems, itemIn, uncovered, similar, finalCheck, descCheck, finalView, finalHtml, tKey, anKey,
     /* v0.5 */ ACL_SHAPES, ACL_TEMP_RE, aclScan, aclPick, CNTR_TYPES, typeKey, sameType, OV_KEYS, ovParas, ovJoinText, overflowJoin, ITEM_JA, itemName, viewOf, lineDiff, viewHtml,
+    /* v0.24 */ DR_LABELS, DR_KEY, drLabelKey, DR_SOFT, DR_FIELDS, DR_NA, DR_GOODS, DR_COLS, isDr, readDr, readAcl, TEXT_FORMATS, DR_JA, HS_MAIN, hsText, hsDigits, hsMainItem, HS_SEG, siHsOf, HS_SRC,
     /* v0.4 */ aclName, BOOKING_W, podPlan, podExcludeRules, SCOPE_ORDER, WB_TYPES, diffSub, overflowMove, editDist, CAS_DISCHARGE, relPath, inSourceDirs, groupTargets, pageLines, pageText, phrases, layout, cellOf, classifyFormat, readNaccs,
     substituteBlText1, productNameMap, aggregateItems, pickBlSi, descBlock, polText, expected, compareText, charDiff, compareSets, compareOne, stripLocode,
     guardOut, runId, toCsv, kindTable, summaryMd,
@@ -2431,9 +2555,9 @@ async function runList(){
       if(++k%10===0) $('abListSt').textContent='様式判定 '+k+'/'+g.targets.length+'…'; });
     S.list=Object.assign(g,{found:found.length, at:new Date().toISOString(), ms:Date.now()-t0});
     const c=f=>g.targets.filter(t=>t.format===f).length;
-    $('abListSt').innerHTML='完了 — フォルダ '+g.folders+(g.folderErr?' (<span class="ab-ng">読めない '+g.folderErr+'</span>)':'')+' · 対象 '+g.targets.length+' 件 (うち 仮 '+g.targets.filter(t=>t.temp).length+' · NACCS <b>'+c('NACCS')+'</b> · スキャン '+c('SCAN')+' · その他 '+c('OTHER')+(c('ERROR')?' · <span class="ab-ng">読取失敗 '+c('ERROR')+'</span>':'')+') · 外したファイル '+g.skipped.length+' · '+((Date.now()-t0)/1000).toFixed(0)+' 秒';
+    $('abListSt').innerHTML='完了 — フォルダ '+g.folders+(g.folderErr?' (<span class="ab-ng">読めない '+g.folderErr+'</span>)':'')+' · 対象 '+g.targets.length+' 件 (うち 仮 '+g.targets.filter(t=>t.temp).length+' · NACCS <b>'+c('NACCS')+'</b> · D/R '+c('DR')+' · スキャン '+c('SCAN')+' · その他 '+c('OTHER')+(c('ERROR')?' · <span class="ab-ng">読取失敗 '+c('ERROR')+'</span>':'')+') · 外したファイル '+g.skipped.length+' · '+((Date.now()-t0)/1000).toFixed(0)+' 秒';
     renderList(); logLine('ACL 一覧 '+g.targets.length+' 件 (NACCS '+c('NACCS')+')','ok');
-    $('abRun').disabled=!c('NACCS')&&!c('SCAN');
+    $('abRun').disabled=!c('NACCS')&&!c('SCAN')&&!c('DR');
     updateEst();
   }catch(e){ $('abListSt').innerHTML='<span class="ab-ng">'+escH(e.message)+'</span>'; logLine('一覧 エラー: '+e.message,'danger'); }
   $('abList').disabled=false;
@@ -2441,14 +2565,14 @@ async function runList(){
 function renderList(){
   const g=S.list; if(!g) return;
   $('abListOut').innerHTML='<details><summary class="ab-note">一覧 '+g.targets.length+' 件 (クリックで表示)</summary><div class="ab-scroll"><table class="ab-t"><tr><th>Invoice</th><th>様式</th><th>ページ</th><th>版 · 名前の形</th><th>ファイル (照合する版 — 本登録 &gt; REV &gt; 再送 &gt; 新しい · 仮 は正式がないとき)</th><th>更新</th><th>他の版・ファイル</th></tr>'+
-    g.targets.map(t=>'<tr><td>'+escH(t.invoice)+'</td><td>'+escH(t.format||'')+(t.format!=='NACCS'?' <span class="ab-note">'+escH(t.why||'')+'</span>':'')+'</td><td>'+escH(t.pages||'')+'</td><td>'+escH(t.aclVersion||'')+'</td><td>'+escH(t.file.path+'/'+t.file.name)+'</td><td>'+escH(String(t.file.lastModifiedDateTime||'').slice(0,16))+'</td><td>'+escH(t.others.map(o=>o.path+'/'+o.name).join(' ・ '))+'</td></tr>').join('')+'</table></div>'+
+    g.targets.map(t=>'<tr><td>'+escH(t.invoice)+'</td><td>'+escH(t.format||'')+(ACL.TEXT_FORMATS.indexOf(t.format)<0?' <span class="ab-note">'+escH(t.why||'')+'</span>':'')+'</td><td>'+escH(t.pages||'')+'</td><td>'+escH(t.aclVersion||'')+'</td><td>'+escH(t.file.path+'/'+t.file.name)+'</td><td>'+escH(String(t.file.lastModifiedDateTime||'').slice(0,16))+'</td><td>'+escH(t.others.map(o=>o.path+'/'+o.name).join(' ・ '))+'</td></tr>').join('')+'</table></div>'+
     (g.skipped.length?'<div class="ab-note">対象外: '+g.skipped.map(s=>escH(s.path+'/'+s.name+' ('+s.why+')')).join(' ・ ')+'</div>':'')+'</details>';
 }
 const filterList = () => $('abInv').value.split(/[\s,]+/).map(s=>s.trim().toUpperCase()).filter(Boolean);
 function chosen(){ const f=filterList(), all=(S.list&&S.list.targets)||[]; return f.length?all.filter(t=>f.indexOf(t.invoice.toUpperCase())>=0):all; }
 function updateEst(){
   if(!S.list){ $('abRunSt').textContent=''; return; }
-  const ts=chosen(), n=ts.filter(t=>t.format==='NACCS').length;
+  const ts=chosen(), n=ts.filter(t=>ACL.TEXT_FORMATS.indexOf(t.format)>=0).length;
   const ns=ts.filter(t=>t.format==='SCAN').length, no=ts.filter(t=>t.format==='OTHER').length;   // v0.15: 乙仲様式 (文字あり) は別に数える
   $('abRunSt').textContent='照合 '+n+' 件 (NACCS) · 対象外 '+(ts.length-n)+' 件 · 予想 約 '+Math.max(1,Math.ceil(n*2/60))+' 分 (COMPASS 読み込み · 1 件 約 2 秒 · 同時 3)'+(ns?' · うち スキャン '+ns+' 件 = '+ACL.SCAN_AI.label+' (保存済みは使う · 新しく読むのは チェックしたとき)':'')+(no?' · 乙仲様式 '+no+' 件 = '+ACL.SCAN_AI.otherLabel+' (同じ)':'');
 }
@@ -2558,11 +2682,11 @@ async function runCompare(){
     try{
       /* v0.14: スキャン → 保存済みの AI 判読 (sha256) か、チェックがあれば AI で 2 回読む · どちらもなければ 今までどおり 読取対象外 */
       let sc=null, scNote='', scAi=null; if(t.format==='SCAN'||t.format==='OTHER'){ try{ sc=await scanAclFor(t); if(!sc) scNote=' — AI 判読なし (② の 「スキャン · 乙仲様式 ACL を AI で読む」)'; }catch(e){ if(e.notNaccs){ scNote=' — '+e.message; scAi=e.ai; } else { scNote=' — AI 判読 エラー: '+e.message; logLine(t.invoice+' AI 判読 エラー: '+e.message,'danger'); } } }
-      if(t.format!=='NACCS'&&!sc){ r.verdict='読取対象外'; r.why=(t.why||'')+scNote; r.kinds={['読取対象外:'+(t.format||'?')]:1}; if(scAi) r.ai=scAi; }
+      if(ACL.TEXT_FORMATS.indexOf(t.format)<0&&!sc){ r.verdict='読取対象外'; r.why=(t.why||'')+scNote; r.kinds={['読取対象外:'+(t.format||'?')]:1}; if(scAi) r.ai=scAi; }
       else {
         const cp=await fetchCompass(t.invoice);
         if(!cp.ok){ r.verdict='COMPASS照会不可'; r.why=cp.reason; r.kinds={'COMPASS照会不可':1}; if(sc) r.ai=sc.ai; }
-        else { const acl=sc||ACL.readNaccs(S.pdf[t.invoice]), c=ACL.compareOne(acl,cp,{rules:S.rules.rules, meta:cp.meta, podExclude:S.rules.podExclude||[], fileModified:r.fileModified});
+        else { const acl=sc||ACL.readAcl(S.pdf[t.invoice], t.format), c=ACL.compareOne(acl,cp,{rules:S.rules.rules, meta:cp.meta, podExclude:S.rules.podExclude||[], fileModified:r.fileModified});
           r.cp={booking_no:cp.booking.cr49f_booking_no||'', bl_number:cp.booking.cr49f_bl_number||''}; r.meta=cp.meta;
           Object.assign(r,c,{sino:c.expected.sino, bookings:cp.bookings}); delete r.expected; r.read={fields:acl.fields, rows:acl.rows, totals:acl.totals};
           if(cp.bookings>1) r.items.push({group:'ブッキング',key:'multi',label:'同じ Invoice のブッキング',status:'INFO',expected:'',actual:cp.bookings+' 件',detail:'最初の 1 件で照合',kind:''}); }
@@ -2686,7 +2810,7 @@ function startPage(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'ACL 照合試験', version:'0.23', date:'2026-11-30',
+  sys:'D-00', name:'ACL 照合試験', version:'0.24', date:'2026-12-08',
   desc:'ACL (NACCS PDF) を座標で読み、COMPASS の S/I (sino 1) · ブッキング · コンテナ (セット) · 表示欄 (S/I ルールマスター) と 100% 照合 · 担当者メールの実績と突き合わせ (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/acl_bench.html',

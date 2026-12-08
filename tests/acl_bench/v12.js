@@ -3,7 +3,7 @@
    node v12.js [html] */
 const fs=require('fs'),path=require('path'),os=require('os'),cpr=require('child_process'),FX=require('./fixtures');
 const HTML=process.argv[2]||path.join(__dirname,'../../acl_bench.html');
-const ACL=new Function('module',fs.readFileSync(HTML,'utf8').match(/<script id="acl-core">([\s\S]*?)<\/script>/)[1]+';return ACL;')(undefined);
+const ACL0=new Function('module',fs.readFileSync(HTML,'utf8').match(/<script id="acl-core">([\s\S]*?)<\/script>/)[1]+';return ACL;')(undefined), ACL=require('./v24util').asV23(ACL0);   // v0.24: HS Code(Main) 줄은 빼고 (허용 변화)
 let pass=0,fail=0; const J=JSON.stringify;
 const ok=(c,m,info)=>{ if(c){pass++;console.log('PASS',m);} else {fail++;console.log('FAIL',m,info===undefined?'':J(info).slice(0,900));} };
 const eq=(a,b,m)=>ok(J(a)===J(b),m,{got:a,want:b});
