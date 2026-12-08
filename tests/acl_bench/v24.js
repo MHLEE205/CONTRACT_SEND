@@ -4,7 +4,7 @@
 const fs=require('fs'),path=require('path'),FX=require('./fixtures'),N=require('./fake_naccs'),R=require('./pdfread');
 const HTML=process.argv[2]||path.join(__dirname,'../../acl_bench.html'), SRC=fs.readFileSync(HTML,'utf8');
 const ACL=new Function('module',SRC.match(/<script id="acl-core">([\s\S]*?)<\/script>/)[1]+';return ACL;')(undefined);
-let pass=0,fail=0; const J=JSON.stringify;
+let pass=0,fail=0, eq0; const J=JSON.stringify;
 const ok=(c,m,info)=>{ if(c){pass++;console.log('PASS',m);} else {fail++;console.log('FAIL',m,info===undefined?'':J(info).slice(0,900));} };
 const item=(r,k)=>r.items.find(i=>i.key===k);
 
@@ -15,7 +15,7 @@ ok(/v0\.24 \(2026-12-08 指示書 R24F/.test(SRC),'맨 위 주석 v0.24 한 줄'
 console.log('① HS Code(Main)');
 const F=t=>({text:t, conf:'SURE'}), P=s=>[['hs',s]];
 const a1=ACL.hsMainItem(F('4707-10'),P('HS CODE 4707 30 00'));
-ok(a1.status==='DIFF'&&a1.kind==='相違:HS Code(Main)'&&a1.detail==='ACL の HS Code(Main) 4707-10 ≠ S/I の HS 4707 30 00'&&a1.actual==='4707-10'&&a1.expected==='4707 30 00'&&a1.label==='HS Code(Main)'&&a1.group==='S/I 文面','(a) 4707-10 ↔ HS CODE 4707 30 00 = 相違 · 일본어 detail · 현재 4707-10 · 訂正 4707 30 00',a1);
+ok(a1.status==='DIFF'&&a1.kind==='相違:HS Code(Main)'&&a1.detail==='ACL の HS Code(Main) 4707-10 ≠ S/I の HS 4707 30 00'&&a1.actual==='4707-10'&&a1.expected==='4707-30'&&a1.label==='HS Code(Main)'&&a1.group==='S/I 文面','(a) 4707-10 ↔ HS CODE 4707 30 00 = 相違 · 일본어 detail · 현재 4707-10 · 訂正 4707-30 (ACL 의 쓰는 법 · 이유에 S/I 원문)',a1);
 ok(ACL.hsMainItem(F('4707.30'),P('4707 30 00')).status==='MATCH','(b) 4707.30 ↔ 4707 30 00 = 一致');
 ok(ACL.hsMainItem(F('HS CODE: 4707.30.00'),P('HS CODE 4707 30 00')).status==='MATCH','(b2) 머리 「HS CODE:」 는 떼고 비교');
 const c1=ACL.hsMainItem(F('470730'),P('4707 30 10'));
@@ -25,14 +25,15 @@ ok(ACL.hsMainItem({text:'',conf:'NA'},P('4707 30 00')).status==='INFO'&&ACL.hsMa
 ok(ACL.hsMainItem({text:'4707-1O',conf:'AI_DIFF'},P('4707 30 00')).status==='READ_CHECK','(d3) AI 2 회 다름 = 読取確認');
 ok(ACL.hsMainItem(F('4707.10'),[]).status==='INFO','(d4) S/I 에 HS 없음 = 비교 안 함');
 const e1=ACL.hsMainItem(F('4707.30'),P('4707 30 00\n4707 10 00')), e2=ACL.hsMainItem(F('4707.10'),P('4707 30 00\n4707 10 00'));
-ok(e1.status==='MATCH'&&e2.status==='DIFF'&&e2.expected==='4707 30 00','(e) 여러 명세 = 첫 명세 (Main) 와 비교',[e1,e2]);
+ok(e1.status==='MATCH'&&e2.status==='DIFF'&&e2.expected==='4707.30','(e) 여러 명세 = 첫 명세 (Main) 와 비교',[e1,e2]);
 ok(ACL.hsMainItem(F('47'),P('4707 30 00')).status==='DIFF','(e2) ACL 숫자 6 자리 미만 = 相違');
+eq0=(x,y,m)=>ok(x===y,m,[x,y]); eq0(ACL.hsFixOf('4707.10.00','4707'+'3000'),'4707.30.00','(a2) 訂正 값 = ACL 쓰는 법 (4707.10.00 → 4707.30.00)'); eq0(ACL.hsFixOf('470710','4707'+'3000'),'470730','(a3) 구분 없음 → 470730'); eq0(ACL.hsFixOf('HS 4707','4707'+'3000'),null,'(a4) 형 모름 = null (S/I 원문)');
 { const HS8='4707'+'1000';   /* 8 桁 (글자 그대로 쓰면 push 검사 BKG 에 걸림) */
   const B=(bl1,prod)=>[['product',prod||'WASTE PAPER OCC'],['hs',''],['bl1',bl1||''],['bl2','']];
   const g1=ACL.hsMainItem(F('4707-10'),B('WASTE PAPER#'+HS8+'#60600KGS#66BALES')), g2=ACL.hsMainItem(F('4707-20'),B('WASTE PAPER#'+HS8+'#60600KGS#66BALES'));
-  ok(g1.status==='MATCH'&&g2.status==='DIFF'&&g2.expected===HS8&&/B\/L 文言 1 の中の HS/.test(g2.detail),'(e3) 明細 HS 빈칸 → S/I B/L 文言 1 의 「#{8 桁}#」 와 비교 (출처 표시)',[g1,g2]);
+  ok(g1.status==='MATCH'&&g2.status==='DIFF'&&g2.expected==='4707-10'&&/B\/L 文言 1 の中の HS/.test(g2.detail),'(e3) 明細 HS 빈칸 → S/I B/L 文言 1 의 「#{8 桁}#」 와 비교 (출처 표시)',[g1,g2]);
   const g3=ACL.hsMainItem(F('4707-10'),B('','WASTEPAPER FOR SAMPLE USE HS CODE 4707 30 00 FOR SAMPLE'));
-  ok(g3.status==='DIFF'&&g3.expected==='4707 30 00','(e4) 품명 안의 「HS CODE 4707 30 00」',g3);
+  ok(g3.status==='DIFF'&&g3.expected==='4707-30','(e4) 품명 안의 「HS CODE 4707 30 00」',g3);
   ok(ACL.hsMainItem(F('4707-10'),B('WASTE PAPER#60600KGS#66BALES')).status==='INFO','(e5) S/I 어디에도 HS 없음 = 비교 안 함 (対象外)'); }
 /* (f) compareOne — 같은 ACL 에 HS Code(Main) 만 다름 → 相違あり · Description 쪽 비교는 그대로 */
 const KEYS=['shipper','consignee','notify','alsoNotify','booking','masterBl','vessel','voy','receipt','pol','pod','delivery','finalDest','hsMain','description','marks','originals','wayBill','received','freight','agentSign','shipperMail'];
@@ -46,7 +47,7 @@ function mkAcl(cp, over){ const ex=ACL.expected(cp), Fd={}; KEYS.forEach(k=>{ Fd
   const i0=item(r0,'hsMain'), i1=item(r1,'hsMain'), i2=item(r2,'hsMain');
   ok(i0.status==='INFO'&&i1.status==='DIFF'&&i2.status==='MATCH','(f) compareOne: 빈칸 対象外 · 4707-10 相違 · 4707.30.00 一致',[i0,i1,i2].map(i=>i.status));
   ok(r1.verdict==='相違あり'&&r1.kinds['相違:HS Code(Main)']===1&&r0.verdict!=='相違あり'&&r2.verdict===r0.verdict,'(f) verdict: 相違あり (표기차のみ 아님) · 다른 것은 그대로',[r0.verdict,r1.verdict,r2.verdict]);
-  ok(i1.actual==='4707-10'&&i1.expected==='4707 30 00','(f) 訂正依頼 줄 = （現在）4707-10 / （訂正）4707 30 00 (actual · expected)',i1);
+  ok(i1.actual==='4707-10'&&i1.expected==='4707-30'&&/S\/I の HS 4707 30 00/.test(i1.detail),'(f) 訂正依頼 줄 = （現在）4707-10 / （訂正）4707-30 (ACL 쓰는 법) · 이유 = S/I 원문 4707 30 00',i1);
   ok(item(r1,'description').status===item(r0,'description').status,'(f) Description 쪽 비교 (hs ↔ description · hsMain) 그대로');
   const ix=r1.items.findIndex(i=>i.key==='hsMain'), im=r1.items.findIndex(i=>i.key==='marks'); ok(ix>im&&r1.items[ix].group==='S/I 文面','(f) 자리 = S/I 文面 (Marks 다음)');
   ok(ACL.itemName(i1)==='HS Code(Main)','(f) 화면 이름 「HS Code(Main)」');

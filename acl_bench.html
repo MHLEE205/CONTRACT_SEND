@@ -487,6 +487,9 @@ const ACL = (()=>{
       const seg=t.split(/#|\n/).map(x=>x.trim()).find(x=>HS_SEG.test(x)); if(seg) return {text:seg, src:k}; }
     return {text:'', src:''}; }
   const HS_SRC = {hs:'', product:'S/I 品名の中の HS', bl1:'S/I B/L 文言 1 の中の HS', bl2:'S/I B/L 文言 2 の中の HS'};
+  /* 訂正の値 — ACL の書き方 (区切り · 桁数) で S/I の数字を書く (「4707-10」 → 「4707-30」 · 「4707.10.00」 → 「4707.30.00」) · 形が読めなければ null (= S/I の原文) */
+  function hsFixOf(a, s){ const m=String(a||'').normalize('NFKC').trim().match(/^(\d{4})([-.\s]?)(\d{2})(?:([-.\s]?)(\d{2,4}))?$/); if(!m||String(s||'').length<6) return null;
+    let out=s.slice(0,4)+m[2]+s.slice(4,6); if(m[5]) out+=m[4]+s.slice(6).padEnd(m[5].length,'0').slice(0,m[5].length); return out; }
   function hsMainItem(f, parts){
     const S=siHsOf(parts), si=S.text, av=f?dash(f.text||'').trim():'', src=HS_SRC[S.src]||'';
     const mk=(st,d,k)=>({group:HS_MAIN.group, key:HS_MAIN.key, label:HS_MAIN.label, status:st, expected:si, actual:av, detail:[d||'',src].filter(Boolean).join(' · '), kind:k||''}), T=t=>t.replace('{a}',av||'(空欄)').replace('{s}',si||'(なし)');
@@ -496,7 +499,7 @@ const ACL = (()=>{
     const s=hsDigits(si), a=hsDigits(av);
     if(!s) return mk('INFO',HS_MAIN.NOSI); if(s.length<6) return mk('INFO',HS_MAIN.SHORT_SI);
     if(a.length<6) return mk('DIFF',T(HS_MAIN.SHORT_ACL),'相違:'+HS_MAIN.label);
-    if(a.slice(0,6)!==s.slice(0,6)) return mk('DIFF',T(HS_MAIN.DIFF),'相違:'+HS_MAIN.label);
+    if(a.slice(0,6)!==s.slice(0,6)){ const it=mk('DIFF',T(HS_MAIN.DIFF),'相違:'+HS_MAIN.label); it.expected=hsFixOf(av, s)||si; return it; }   // 訂正の値 = ACL の書き方 (4707-10 → 4707-30) · 理由に S/I の原文
     const r=x=>x.slice(6).replace(/0+$/,''); return r(a)===r(s)?mk('MATCH'):mk('NOTATION',T(HS_MAIN.NOTE),'表記差:'+HS_MAIN.label);
   }
 
@@ -2401,7 +2404,7 @@ const ACL = (()=>{
     /* v0.7 */ JP_RE, CNTR_INSTR, isCntrInstr, jpSplit, cntrListed, CNTR_OK, CNTR_NG,
     /* v0.6 */ DATE_MON, DATE_FORMS, findDates, NUM_LABELS, findNums, numRe, hasNum, canonMarks, lineItems, SRC, SRC_GROUP, SRC_FIELDS, CONTENT_KEYS, SEARCH_ONLY, descParts, siItems, itemIn, uncovered, similar, finalCheck, descCheck, finalView, finalHtml, tKey, anKey,
     /* v0.5 */ ACL_SHAPES, ACL_TEMP_RE, aclScan, aclPick, CNTR_TYPES, typeKey, sameType, OV_KEYS, ovParas, ovJoinText, overflowJoin, ITEM_JA, itemName, viewOf, lineDiff, viewHtml,
-    /* v0.24 */ DR_LABELS, DR_KEY, drLabelKey, DR_SOFT, DR_FIELDS, DR_NA, DR_GOODS, DR_COLS, isDr, readDr, readAcl, TEXT_FORMATS, DR_JA, HS_MAIN, hsText, hsDigits, hsMainItem, HS_SEG, siHsOf, HS_SRC,
+    /* v0.24 */ DR_LABELS, DR_KEY, drLabelKey, DR_SOFT, DR_FIELDS, DR_NA, DR_GOODS, DR_COLS, isDr, readDr, readAcl, TEXT_FORMATS, DR_JA, HS_MAIN, hsText, hsDigits, hsMainItem, HS_SEG, siHsOf, HS_SRC, hsFixOf,
     /* v0.4 */ aclName, BOOKING_W, podPlan, podExcludeRules, SCOPE_ORDER, WB_TYPES, diffSub, overflowMove, editDist, CAS_DISCHARGE, relPath, inSourceDirs, groupTargets, pageLines, pageText, phrases, layout, cellOf, classifyFormat, readNaccs,
     substituteBlText1, productNameMap, aggregateItems, pickBlSi, descBlock, polText, expected, compareText, charDiff, compareSets, compareOne, stripLocode,
     guardOut, runId, toCsv, kindTable, summaryMd,
