@@ -44,7 +44,7 @@ const AM1=[{no:1, file:'TEST-2612ZZ1_TLC0099_AMEND1.pdf', date:'2026-12-08'}];
   /* 1.1 (書類ツール が今 고정한 판 2cc68da) — 있으면 (b) · (f) 비교 */
   let O11=null; try{ const t=cp.execFileSync('git',['show','2cc68da:tools/lc_read_lib.mjs'],{cwd:REPO,encoding:'utf8',stdio:['ignore','pipe','ignore']}); const f=path.join(require('os').tmpdir(),'lc11_'+process.pid+'.mjs');
     fs.writeFileSync(f, t.replace("import { fileURLToPath } from 'node:url';","import { fileURLToPath } from 'node:url';").replace(/path\.resolve\(HERE, '\.\.'\)/, J(REPO))); O11=await import(require('url').pathToFileURL(f).href); }catch(e){ console.log('(1.1 비교 건너뜀: git 없음)'); }
-  eq(L.LC_READ_VER,'1.2','0 판 1.2');
+  eq(L.LC_READ_VER,'1.3','0 판 1.3 (R32W2 · 1.2 의 규칙 + 합쳐 고치기 같이)');
 
   /* (a) 은행 화면 꼴 :31D: REPLACE */
   { const T=L.amendTargets(lcText(A_SCREEN),0); ok(!!T.tags['31D']&&!!T.tags['44C'],'(a)-1 :31D: REPLACE · :44C: REPLACE → 31D · 44C 대상',T.tags);
@@ -110,6 +110,49 @@ const AM1=[{no:1, file:'TEST-2612ZZ1_TLC0099_AMEND1.pdf', date:'2026-12-08'}];
     const s=fs.readFileSync(path.join(REPO,'tools/lc_read_lib.mjs'),'utf8'); ok(/amountFromRaw\(p\.raw\)/.test(s),'(f)-4 assembleRecord 의 原文 32B = p.raw (정의 안 된 raw 를 쓰지 않음)');
     const r3={no:'TEST-2612ZZ1', image:false, retried:[false,false], extract:[{},{}], checks:[]}, t3='\uFEFF:20: X = TLC0099\n\n'+'='.repeat(60)+'\n=== a.pdf ===\n:32B: USD100000,00';
     eq(L.buildRecord(r3,t3,Object.assign({run:'t'},ctx)).amount&&L.buildRecord(r3,t3,Object.assign({run:'t'},ctx)).amount.number,100000,'(f)-5 view 에 32B 없음 → 原文 :32B (ReferenceError 0)'); }
+
+  /* (g) 1.3 (R32W2) — 다시 합칠 때 바뀐 칸에 딸린 것 전부 (요건 줄 · 条項 · .md 통째) · remergeCheck */
+  { const Q=await import(require('url').pathToFileURL(path.join(REPO,'tools/lc_req_lib.mjs')).href);
+    const MDF={lc_no:'TLC0099', issue_date:'2026-11-06', amount:{text:'USD 100,000.00'}, tolerance:{text:'5/5', pct:5}, payment:{source_tag:'42C', tenor_text:'AT SIGHT'}, price_term:'CFR', pol:{text:'ANY PORT IN JAPAN', any_japan:true}, pod:{text:'SAMPLE PORT A', list:['SAMPLE PORT A']}, bl:{consignee_text:'TO ORDER', notify_text:'APPLICANT', notify_is_applicant:true, originals:'3/3', freight:null}, applicant:{name:'SAMPLE IMPORT CO', address:'1 SAMPLE ROAD'}};   /* .md 를 만들 머리 칸 (가짜) */
+    const REQ=()=>({schema:'lc_req/1', version:'1.2', lc_no:'TLC0099', contract:'TEST-2612ZZ1',
+      rows:[{source:':31D', quote:'DEC 25, 2026,JAPAN', when:'BANK', docs:['SET'], check:'value', expect:'2026-12-17', topic:'tag:31D', severity:'相違', ja:'有効期限', by:'code', id:'R001'},
+            {source:':44C', quote:'DEC 10, 2026', when:'BL', docs:['BL','INS'], check:'value', expect:'2026-12-10', topic:'tag:44C', severity:'相違', ja:'船積期限', by:'code', id:'R002'},
+            {source:'47A-1', quote:'1. ALL DOCUMENTS IN ENGLISH', when:'DOC', docs:['ALL'], check:'lang', expect:'EN', topic:'lang', severity:'相違', ja:'英語', by:'code', id:'R003'}],
+      clauses:[{key:':31D', sec:'TAG', label:'DATE AND PLACE OF EXPIRY', quote:'DEC 25, 2026,JAPAN', rows:['R001']},{key:':44C', sec:'TAG', label:'LATEST DATE OF SHIPMENT', quote:'DEC 10, 2026', rows:['R002']},{key:'47A-1', sec:'47A', quote:'1. ALL DOCUMENTS IN ENGLISH', rows:['R003']}],
+      coverage:{total:3, assigned:3, rate:100, unassigned:[]}, unclear:[], quote_bad:[], by_doc:{SET:['R001'], BL:['R002'], IV:['R003:all']}, bl_form:null, doc_names:{}, done:true});
+    /* (a) Amend 31D → 요건 R001 expect 도 같이 */
+    const cur=rec(3,{expiry:{from:'keep'}}, AM1, Object.assign({merge:{tool:'lc_read 1.1', targets:{'44C':'all'}, fields:{expiry:'keep'}}, doc_requirements:REQ()},MDF));
+    cur.fields.latest_shipment=Object.assign({},cur.fields.latest_shipment,{value:'DEC 18, 2026', loc:'AMEND 1 :44C', date:'2026-12-18', from:'amend'}); cur.latest_shipment='2026-12-18'; cur.doc_requirements.rows[1].expect='2026-12-18'; cur.doc_requirements.rows[1].quote='DEC 18, 2026'; cur.doc_requirements.clauses[1].quote='DEC 18, 2026';
+    cur.expiry_date='2026-12-17';
+    const prevMd=L.renderMd(cur)+'\n\n'+Q.reqMd(cur.doc_requirements);
+    const F1=L.remergeFiles(cur, lcText(A_SCREEN), Object.assign({reqMd:Q.reqMd, prevMd},ctx));
+    eq([F1.rec.expiry_date, F1.rec.doc_requirements.rows[0].expect, F1.rec.doc_requirements.rows[1].expect],['2026-12-25','2026-12-25','2026-12-18'],'(g)-a1 31D Amend → expiry · 요건 R001 (tag:31D) expect 12/25 · 44C 줄 그대로');
+    eq(F1.rec.merge.remerge.req,[{id:'R001', topic:'tag:31D', expect:['2026-12-17','2026-12-25']}],'(g)-a2 고친 요건 줄 기록 (merge.remerge.req)');
+    ok(F1.check.ok,'(g)-a3 remergeCheck 통과 (바뀐 칸 · 쓰는 곳 모두 12/25)',F1.check.problems);
+    eq(F1.rec.doc_requirements.rows[2],cur.doc_requirements.rows[2],'(g)-a4 다른 요건 줄 그대로');
+    ok(cur.doc_requirements.rows[0].expect==='2026-12-17','(g)-a5 원래 판 (cur) 은 손대지 않음 (복사본만 고침)');
+    /* (b) 44C Amend → 요건 줄 · 条項 원문 같이 */
+    const cur2=rec(3,{latest_shipment:{from:'keep'}}, AM1, Object.assign({merge:{tool:'lc_read 1.1', targets:{'31D':'all'}, fields:{latest_shipment:'keep'}}, doc_requirements:REQ()},MDF));
+    cur2.fields.expiry=Object.assign({},cur2.fields.expiry,{value:'DEC 25, 2026,JAPAN', loc:'AMEND 1 :31D', date:'2026-12-25', from:'amend'}); cur2.expiry_date='2026-12-25'; cur2.latest_shipment='2026-12-10'; cur2.doc_requirements.rows[0].expect='2026-12-25';
+    const F2=L.remergeFiles(cur2, lcText(A_SCREEN), Object.assign({reqMd:Q.reqMd},ctx));
+    eq([F2.rec.latest_shipment, F2.rec.doc_requirements.rows[1].expect, F2.rec.doc_requirements.rows[1].quote, F2.rec.doc_requirements.clauses[1].quote],['2026-12-18','2026-12-18','DEC 18, 2026','DEC 18, 2026'],'(g)-b1 44C Amend → latest_shipment · 요건 R002 expect · quote · 条項 원문 12/18');
+    ok(F2.check.ok,'(g)-b2 remergeCheck 통과',F2.check.problems);
+    ok(/\| \*\*船積期限 \(44C\)\*\* \| \*\*2026-12-18\*\* \|/.test(F2.md)&&/\| R002 \| :44C \| value \| 船積期限 \| 2026-12-18 \|/.test(F2.md),'(g)-b3 .md 要点 표 · 요건 표 모두 12/18');
+    /* (c) .md = renderMd + reqMd 통째 · 요건 절 줄 수 = 이전 판 이상 */
+    ok(F1.md===L.renderMd(F1.rec)+'\n\n'+Q.reqMd(F1.rec.doc_requirements),'(g)-c1 .md = renderMd(rec) + reqMd(doc_requirements) (書類ツール 평소 방식)');
+    const sec=m=>{ const a=m.split('\n'), i=a.findIndex(l=>/書類別の要件/.test(l)); return i<0?0:a.length-i; };
+    ok(sec(F1.md)>=sec(prevMd)&&sec(F1.md)>0,'(g)-c2 .md 요건 절 줄 수 '+sec(prevMd)+' → '+sec(F1.md)+' (이전 판 이상)');
+    ok(/- 合わせ直し \(lc_read 1\.3/.test(F1.md)&&F1.md.indexOf('✦ Powered by LEENAI Automation System')>=0,'(g)-c3 .md 에 합쳐 고친 기록 줄 · 푸터');
+    const F1b=L.remergeFiles(cur, lcText(A_SCREEN), ctx); ok(!F1b.check.ok&&F1b.check.problems.some(p=>/reqMd/.test(p)),'(g)-c4 요건 있는데 reqMd 없음 → 쓰기 0 (check ng)',F1b.check.problems);
+    const short=L.remergeCheck(cur, F1.rec, {A1, md:L.renderMd(F1.rec), prevMd}); ok(!short.ok&&short.problems.some(p=>/書類別の要件/.test(p)),'(g)-c5 요건 절 빠진 .md (R32 꼴) → ng',short.problems);
+    /* (d) 옛 값 남음 → 쓰기 0 */
+    const bad=JSON.parse(J(F1.rec)); bad.doc_requirements.rows[0].expect='2026-12-17';   /* R32 의 「일부만 바뀐 판」 */
+    const C1=L.remergeCheck(cur, bad, {A1}); ok(!C1.ok&&C1.problems.some(p=>/R001/.test(p))&&C1.problems.some(p=>/古い値 「2026-12-17」/.test(p)),'(d)-1 요건 R001 expect 12/17 남음 → ng (이유)',C1.problems);
+    const bad2=JSON.parse(J(F1.rec)); bad2.fields.expiry.quote='DATE AND PLACE OF EXPIRY :31D DEC 17, 2026,JAPAN'; const C2=L.remergeCheck(cur, bad2, {A1}); ok(!C2.ok&&C2.problems.some(p=>/DEC 17, 2026/.test(p)),'(g)-d2 원문 꼴 옛 값 (DEC 17, 2026) 남음 → ng',C2.problems);
+    const C3=L.remergeCheck(cur, F1.rec, {A1, md:F1.md.replace('**2026-12-25**','**2026-12-17**')}); ok(!C3.ok&&C3.problems.some(p=>/\.md に古い値/.test(p)),'(g)-d3 .md 에 옛 값 → ng',C3.problems);
+    const bad4=JSON.parse(J(F1.rec)); bad4.version=9; ok(!L.remergeCheck(cur,bad4,{A1}).ok,'(g)-d4 version +1 아님 → ng');
+    ok(L.remergeFiles(F1.rec, lcText(A_SCREEN), Object.assign({reqMd:Q.reqMd},ctx))===null,'(g)-d5 고친 판을 다시 돌리면 null');
+    const R12=L.remergeRecord(rec(3,{expiry:{from:'keep'}}, AM1, {merge:{tool:'lc_read 1.1', targets:{'44C':'all'}, fields:{}}}), lcText(A_SCREEN), ctx); eq(R12.merge.remerge.req,[],'(g)-d6 요건 없는 판 → 요건 고침 0 (1.2 와 같음)'); }
 
   /* 가짜 데이터 */
   { const me=fs.readFileSync(__filename,'utf8'); ok(!new RegExp('LR'+'S-\\d{4}|leen'+'ear|sumi'+'tomo','i').test(me),'가짜 데이터만 (실제 계약 · 회사 0)'); }

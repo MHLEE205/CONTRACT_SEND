@@ -169,7 +169,7 @@ export function sameContent(a,b){ const s=o=>JSON.stringify(Object.assign({},o,{
    Amend が変えた欄は Amend の原文 (lc_text の 「=== … (AMENDn) ===」 の部分) から コードで出す (AI ではない) — 토르_4 fielddiff.mjs の方法:
      MT707 のタグ (:46B → 46A · :47B → 47A · :45B → 45A · :32B · :44C · :31E → 31D · :59 · :50 …) + 文の 「FIELD 47A NO. 23」 「FIELD 46A POINT 1」 「DELETE 46A POINT 4」 「FIELD 45A LINE NO 3」 「FIELD 50」
      番号があれば その番号の欄だけ · 番号がなければ そのタグ全部。:47B: /ADD/ が 「ALL OTHER TERMS … UNCHANGED」 だけなら 47A は変えない (C3)。 */
-export const LC_READ_VER = '1.2';
+export const LC_READ_VER = '1.3';   /* 1.3 (R32W2): remergeRecord が 直した欄に付いたもの (要件の行 · 条項 · 派生欄) も一緒に直す · remergeCheck (古い値が残れば 書かない) · remergeFiles (.md = renderMd + reqMd を まるごと作る) */
 const AMEND_HEAD = new Set(['20','21','23','27','52A','31C','26E','30','22A','71N','79','72Z']);
 const AMEND_MT707 = {'45B':'45A','46B':'46A','47B':'47A','32B':'32B','33B':'32B','34B':'32B','31E':'31D','44C':'44C','44D':'44C','39A':'39A','44E':'44E','44F':'44F','44A':'44A','44B':'44B','59':'59','50':'50','42C':'42C','43P':'43P','43T':'43T','48':'48','49':'49','71D':'71D',
   /* lc_read 1.2 (R32): Amend が 元のタグのまま (銀行の画面 「:31D: REPLACE …」 · MT707 の 31D 欄) でも対象 — 31D · 45A · 46A · 47A · 40E · 39B · 41A/41D · 42A/42D (AMEND_HEAD は従来どおり除く) */
@@ -231,7 +231,7 @@ export function amendUnapplied(fields, T, A1){ const res={};
     const am=((T.vals||{})[tag]||[]).map(v=>v.amend); res[tag]=[...new Set((res[tag]&&res[tag].amend||[]).concat(am.length?am:T.amends))].sort((a,b)=>a-b); });
   return Object.keys(res).sort().map(tag=>({tag, amend:res[tag]})); }
 /* 1.2 (R32): 今の判 (Amend 反映済みのはず) を _text の Amend 原文だけで もう一度 合わせる (AI 0 · 新しい判読なし)
-   = 31D · 44C を Amend 原文で直す + 反映できない欄 (amend_unapplied) を付ける · ほかの欄 · 要件 (doc_requirements) は そのまま。変わらなければ null */
+   = 31D · 44C を Amend 原文で直す + 反映できない欄 (amend_unapplied) を付ける · ほかの欄は そのまま (1.3: 直した欄の 要件の行 · 条項 は remergeReq で一緒に直す)。変わらなければ null */
 export function remergeRecord(cur, lcText, ctx){
   const {A1, now} = ctx, T=amendTargets(lcText, 0); if(!T.amends.length) return null;
   const fields=clone(cur.fields||{}), fixed=amendDerive(fields, T, A1);
@@ -246,8 +246,64 @@ export function remergeRecord(cur, lcText, ctx){
     r.checks=(r.checks||[]).filter(c=>c.field!==x.field); if(r.merge&&r.merge.fields) r.merge.fields[x.field]='amend'; });
   if(unTags.length) r.amend_unapplied=unTags; else delete r.amend_unapplied;
   r.merge=Object.assign({}, r.merge||{}, {remerge:{tool:'lc_read '+LC_READ_VER+' (Amend 原文で もう一度 · AI 0)', at:now, amends:T.amends, targets:Object.fromEntries(Object.entries(T.tags).map(([t,v])=>[t, v.nums.length?v.nums:'all'])), fixed, unapplied:un}});
+  /* 1.3 (R32W2): 直した欄に付いたもの — 要件 (doc_requirements) の そのタグの行 (expect · quote) · 条項 (clauses) の原文 */
+  if(fixed.length) r.merge.remerge.req=remergeReq(r, fixed, T, A1);
   r.version=(+cur.version||1)+1; r.created_at=now;
   return r; }
+/* 1.3 (R32W2): 欄 → 要件の行の値 (lc_req_lib TAG_TABLE と同じ: 31D = expiry_date · 44C = latest_shipment) */
+const REQ_EXPECT = {expiry:r=>r.expiry_date, latest_shipment:r=>r.latest_shipment};
+const tagsOf = tag => [tag].concat(Object.keys(TAG_B2A).filter(k=>TAG_B2A[k]===tag));   /* 31D ← 31E (MT707) も */
+/* 直した欄の そのタグの 要件の行 · 条項 を直す (要件が無い判 = 何もしない) · 直した所の一覧を返す */
+export function remergeReq(r, fixed, T, A1){ const q=r.doc_requirements, out=[]; if(!q||!Array.isArray(q.rows)) return out;
+  fixed.forEach(x=>{ const tags=tagsOf(x.tag), a=((T.vals||{})[x.tag]||[]).slice(-1)[0], val=REQ_EXPECT[x.field]?REQ_EXPECT[x.field](r):x.after;
+    q.rows.forEach(w=>{ const t=String(w.topic||'').replace(/^tag:/,''); if(!/^tag:/.test(w.topic||'')||tags.indexOf(t)<0) return;
+      const ch={id:w.id, topic:w.topic};
+      if(t===x.tag&&w.expect!==val){ ch.expect=[w.expect, val]; w.expect=val; }
+      if(a&&dateOf(A1, w.quote)!==x.after){ ch.quote=[w.quote, a.text]; w.quote=a.text; }
+      if(ch.expect||ch.quote) out.push(ch); });
+    (q.clauses||[]).forEach(c=>{ const t=String(c.key||'').replace(/^:/,''); if(c.sec!=='TAG'||tags.indexOf(t)<0||!a||dateOf(A1, c.quote)===x.after) return; out.push({clause:c.key, quote:[c.quote, a.text]}); c.quote=a.text; }); });
+  return out; }
+/* 1.3 (R32W2): 合わせ直した判 (next) ↔ 前の判 (prev) — 直した欄と それを使う所が みな新しい値か · 古い値が残っていないか。
+   opt = {A1, md (新しい .md), prevMd (前の .md)} → {ok, problems:[…], uses:[…]} · problems が 1 つでもあれば 書かない */
+const DATE_TXT = /\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i;
+const TOP_OF = {expiry:'expiry_date', latest_shipment:'latest_shipment'};
+export function remergeCheck(prev, next, opt){ opt=opt||{}; const A1=opt.A1, problems=[], uses=[];
+  const fixed=(((next||{}).merge||{}).remerge||{}).fixed||[];
+  if(!next||!prev) return {ok:false, problems:['判がない'], uses};
+  if(+next.version!==(+prev.version||1)+1) problems.push('version '+prev.version+' → '+next.version+' (+1 でない)');
+  const use=(where, got, want)=>{ uses.push({where, got, want, ok:got===want}); if(got!==want) problems.push(where+' = '+got+' (期待 '+want+')'); };
+  fixed.forEach(x=>{ const f=(next.fields||{})[x.field]||{}, tags=tagsOf(x.tag);
+    if(TOP_OF[x.field]) use(TOP_OF[x.field], next[TOP_OF[x.field]], x.after);
+    use('fields.'+x.field+'.date', f.date, x.after);
+    if(A1) use('fields.'+x.field+'.value (日付)', dateOf(A1, f.value), x.after);
+    const q=next.doc_requirements;
+    if(q){ const rows=(q.rows||[]).filter(w=>/^tag:/.test(w.topic||'')&&tags.indexOf(String(w.topic).slice(4))>=0);
+      if(!rows.some(w=>w.topic==='tag:'+x.tag)) problems.push('要件に tag:'+x.tag+' の行がない');
+      rows.forEach(w=>{ if(w.topic==='tag:'+x.tag) use('要件 '+w.id+' ('+w.topic+') expect', w.expect, x.after); if(A1) use('要件 '+w.id+' ('+w.topic+') quote (日付)', dateOf(A1, w.quote), x.after); });
+      (q.clauses||[]).filter(c=>c.sec==='TAG'&&tags.indexOf(String(c.key||'').replace(/^:/,''))>=0).forEach(c=>{ if(A1) use('条項 '+c.key+' (日付)', dateOf(A1, c.quote), x.after); }); }
+    /* 派生欄 (DERIVED_FROM) — 直した欄から出す欄は 合わせ直しでは作れない → 書かない */
+    Object.entries(DERIVED_FROM).forEach(([d, src])=>{ if(src.indexOf(x.field)>=0) problems.push('派生欄 '+d+' (元 '+x.field+') を作り直せない'); });
+    /* 古い値 (YYYY-MM-DD · 前の判の原文の日付の書き方) が 記録 (merge · amend_history) の外に残っていないか */
+    const pf=(prev.fields||{})[x.field]||{}, olds=[x.before].concat(((String(pf.value||'').match(DATE_TXT)||[])[0]||'').trim()||[]).filter(o=>o&&o!==x.after);
+    const walk=(o, p)=>{ if(/^\.(merge|amend_history)\b/.test(p)) return; if(o&&typeof o==='object'){ for(const k in o) walk(o[k], p+'.'+k); return; }
+      const s=String(o==null?'':o); olds.forEach(v=>{ if(s.indexOf(v)>=0) problems.push('古い値 「'+v+'」 が残っている: '+p.slice(1)); }); };
+    walk(next, '');
+    if(opt.md!=null){ const body=String(opt.md).split('\n').filter(l=>!/^- 合わせ直し \(/.test(l)).join('\n');   /* 合わせ直しの記録の行 (前 → 後) は除く */
+      olds.forEach(v=>{ if(body.indexOf(v)>=0) problems.push('.md に古い値 「'+v+'」'); }); } });
+  if(!fixed.length&&JSON.stringify(next.amend_unapplied||[])===JSON.stringify(prev.amend_unapplied||[])) problems.push('変わった欄がない');
+  if(opt.md!=null){ const md=String(opt.md);
+    if(next.doc_requirements&&md.indexOf('書類別の要件')<0) problems.push('.md に 書類別の要件 の節がない');
+    if(opt.prevMd!=null){ const n=s=>{ const L=String(s).split('\n'), i=L.findIndex(l=>/書類別の要件/.test(l)); return i<0?0:L.length-i; }, a=n(opt.prevMd), b=n(md);
+      if(b<a) problems.push('.md の 書類別の要件 の節が短い ('+a+' → '+b+' 行)'); }
+    if(md.indexOf(FOOTER)<0) problems.push('.md にフッターがない'); }
+  return {ok:!problems.length, problems:[...new Set(problems)], uses}; }
+/* 1.3 (R32W2): 合わせ直し → 書くもの まるごと: {rec, md, check} (変わらなければ null)。
+   .md = 書類ツールの平素の書き方 renderMd(rec) + '\n\n' + reqMd(doc_requirements) (部分の直し 0) · reqMd = lc_req_lib の (ctx.reqMd) · 要件があるのに reqMd が無い = check ng */
+export function remergeFiles(cur, lcText, ctx){ const rec=remergeRecord(cur, lcText, ctx); if(!rec) return null;
+  const md=renderMd(rec)+(rec.doc_requirements&&ctx.reqMd?'\n\n'+ctx.reqMd(rec.doc_requirements):'');
+  const check=remergeCheck(cur, rec, {A1:ctx.A1, md, prevMd:ctx.prevMd});
+  if(rec.doc_requirements&&!ctx.reqMd){ check.ok=false; check.problems.push('reqMd (lc_req_lib) が無い — .md の要件の節を作れない'); }
+  return {rec, md, check}; }
 
 /* 欄 · 要素の タグ と 番号 (AI の loc / no の書き方から — 「46A-3」 「AMEND 1 :46B → 46A-1」 「47A-23 (MT701)」 「45A-3（AMEND …）」) */
 function tagNum(s, deflt){ const t=String(s||''); let m=t.match(/(4[5-7][AB])\s*[-‐－]\s*(\d+)/); if(m) return {tag:TAG_B2A[m[1]]||m[1], num:+m[2]};
@@ -366,7 +422,8 @@ export function renderMd(r){
     (g.amend||[]).forEach(x=>L.push('- Amend: '+esc(x)));
     (g.deleted||[]).forEach(x=>L.push('- 削除 (Amend): '+esc(x)));
     (g.fill||[]).forEach(x=>L.push('- 空欄を埋めた: '+esc(x)));
-    (r.amend_unapplied||[]).forEach(t=>L.push('- ⚠️ Amend を反映できない欄: '+esc(t)+' — 原文を確認')); }
+    (r.amend_unapplied||[]).forEach(t=>L.push('- ⚠️ Amend を反映できない欄: '+esc(t)+' — 原文を確認'));
+    if(g.remerge&&(g.remerge.fixed||[]).length) L.push('- 合わせ直し ('+esc(g.remerge.tool)+' · '+esc(g.remerge.at)+'): '+g.remerge.fixed.map(x=>x.tag+' '+v(x.before)+' → '+v(x.after)+' (Amend '+x.amend+' の原文)').join(' · ')); }   /* 1.3 (R32W2) */
   if((r.amend_history||[]).length){ L.push('','## Amend の記録 (条件にしない文)','');
     r.amend_history.forEach(h=>L.push('- '+esc(h.tag)+(h.no?' '+esc(h.no):'')+(h.amend?' AMEND'+h.amend:'')+' — '+esc(h.quote)+' ('+esc(h.why)+')')); }
   L.push('','## 確認が必要 ('+(r.checks||[]).length+')','');
