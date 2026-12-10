@@ -16,7 +16,7 @@ let pass=0,fail=0; const J=JSON.stringify;
 const ok=(c,m,info)=>{ if(c){pass++;console.log('PASS',m);} else {fail++;console.log('FAIL',m,info===undefined?'':J(info).slice(0,900));} };
 
 console.log('(a) 버전');
-ok(/version:'0\.27'/.test(SRC)&&(SRC.match(/version:'0\.\d+'/g)||[]).length===1,'version 0.27 (1 곳)');
+ok(/version:'0\.2[78]'/.test(SRC)&&(SRC.match(/version:'0\.\d+'/g)||[]).length===1,'version 0.27 (1 곳)');
 ok(/v0\.27 \(2026-12-10 指示書 R55/.test(SRC),'맨 위 주석 v0.27 한 줄');
 ok(!!OLD,'옛 판 v0.26 (git d91ed69) 읽음 — 클론에서 돌릴 것');
 

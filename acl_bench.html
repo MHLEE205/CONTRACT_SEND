@@ -144,8 +144,9 @@ tr.ab-d td{background:var(--surface)}
    v0.24 (2026-12-08 指示書 R24F · REQ-12 · REQ-13 · 形さん 「NAHA の ACL = DR」): ① HS Code(Main) を S/I の HS (最初の明細) と別に比べる (hsMainItem · 数字の前 6 桁 · 違えば 相違 · 後ろの桁だけ = 表記差 · 空欄 = 対象外) ·
      ② D/R 様式 (B/L INSTRUCTIONS (Container Vessel Only) · 「ACL情報」 なし) = classifyFormat 'DR' · readDr (文字の位置で欄を読む → readNaccs と同じ形) · readAcl (様式で振り分け) · 様式にない欄 (NACCS 表示欄 · HS Code(Main)) = 対象外
    v0.25 (2026-12-10 指示書 R52 · 決定 D-34 ②): D/R 様式の 「*」 の続きの段落 — 行の間隔の基準 = その ACL の行の間隔 (最頻値 · ovPitch) · v0.24 は 9pt 固定の 1.5 倍 (13.5pt) で 13.6pt の行を空き行と見て 段落が切れ、残った行が Description の 「ACLだけ」 になっていた · NACCS · 空き行の決まり (1.5 倍) は同じ
-   v0.26 (2026-12-10 指示書 R54 · 決定 D-35 ①): コンテナ表の行の始まり = コンテナの列の 4 文字 + 7 桁 だけ (readNaccs · readDr) — シールの列のハイフンなしシール (MLJP0363194 · 同じ形) を行にしない · シールの列の値はシールのまま · その頁でコンテナの列に 0 = v0.25 と同じ / notCntr: COMPASS のシール番号と同じ値も コンテナとして数えない (INFO) — 読み取りの直し (判定の基準は変えない)
+   v0.26 (2026-12-10 指示書 R54 · 決定 D-35 ①): コンテナ表の行の始まり = コンテナの列の 4 文字 + 7 桁 だけ (readNaccs · readDr) — シールの列のハイフンなしシール (MLJP + 7 桁 の形 · 同じ形) を行にしない · シールの列の値はシールのまま · その頁でコンテナの列に 0 = v0.25 と同じ / notCntr: COMPASS のシール番号と同じ値も コンテナとして数えない (INFO) — 読み取りの直し (判定の基準は変えない)
    v0.27 (2026-12-10 指示書 R55 · 決定 #55 D-32): 合計に 2 行 — 「NET 重量 (KG)」 = 品名の欄の NET (NET WEIGHT · NET WT · N/W · N.W. の後ろの 数 + 単位 · MT = × 1000) ↔ COMPASS の N/W 合計 (kg · 丸めの差も 相違 · #20 · 読めない = 読取確認) · 「NET と GROSS」 = ACL の中で NET > GROSS (総重量の欄) = 相違 (GROSS が読めない = 読取確認) · NET の語がない ACL = 行なし · コンテナ番号の行の N/W は数えない (aclNet · netItems) · 他の判定は v0.26 と同じ
+   v0.28 (2026-12-10 指示書 R57 · 規則 6): コメントの中の実際のシール番号 2 か所を形の文字 (MLJP + 7 桁) に · 判定 · 読み · 画面 変更 0 (版の文字だけ)
    v0.21 (2026-11-25 指示書 THOR_22 N11 · 形さん): CP-A04 · 「L/C の文言で直す」 · S/I 推薦の支払条件 = 42C の 「支払条件の部分だけ」 (payTerm — 前の 「… WILL BE PAID AT」 · 後ろの 「AGAINST THE PRESENTATION …」 を外す · 中は L/C の文字そのまま · DAYS DAYS も)
    v0.20 (2026-11-25 指示書 THOR_19 ①-1 · ①-4 · 形さん P1 · 리나이 Q4): CP-A04 = L/C 42C の原文どおり (表記差は 空白 · 大文字小文字だけ · BL ↔ B/L ↔ BILL OF LADING · 足した文 = 相違 · 理由 cx42Diff) ·
      B/L ドラフト送付先メール (AI で決まらない) = 規則の値と 「?」 以外 全部同じなら 一致 (mailWild)
@@ -367,7 +368,7 @@ const ACL = (()=>{
       if(hs.some(h=>h.k==='colContainer')) cols=hs.slice().sort((a,b)=>a.x-b.x); else if(cols) inherited=true; else return;
       const headY=inherited?1e9:Math.min(...cols.map(c=>c.y));
       const items=(pages[pi].items||[]);
-      /* v0.26 (R54 · 決定 D-35 ①): 行の始まり = コンテナの列 (colContainer) の 4 文字 + 7 桁 だけ — シールの列の 「MLJP0363194」 (ハイフンなし · 同じ形) を行にしない。
+      /* v0.26 (R54 · 決定 D-35 ①): 行の始まり = コンテナの列 (colContainer) の 4 文字 + 7 桁 だけ — シールの列の 「MLJP + 7 桁」 (ハイフンなし · 同じ形) を行にしない。
          その頁でコンテナの列に 1 つもない (列の位置が合わない ACL) = v0.25 と同じ (どの列でも · fb) */
       const nearCol=cx=>{ let best=null; cols.forEach(c=>{ if(!best||Math.abs(c.c-cx)<Math.abs(best.c-cx)) best=c; }); return best; };
       const all=[]; items.forEach(it=>{ tokensOn([it], it.y).forEach(t=>{ if(ISO.test(t.s)&&it.y<headY-2){ const c=nearCol(t.x+t.w/2); all.push({s:t.s, x:t.x, y:it.y, col:c?c.k:null}); } }); });
@@ -2865,7 +2866,7 @@ function startPage(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'ACL 照合試験', version:'0.27', date:'2026-12-10',
+  sys:'D-00', name:'ACL 照合試験', version:'0.28', date:'2026-12-10',
   desc:'ACL (NACCS PDF) を座標で読み、COMPASS の S/I (sino 1) · ブッキング · コンテナ (セット) · 表示欄 (S/I ルールマスター) と 100% 照合 · 担当者メールの実績と突き合わせ (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/acl_bench.html',

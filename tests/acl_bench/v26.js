@@ -19,7 +19,7 @@ const item=(r,k)=>r.items.find(i=>i.key===k);
 const grp=(r,g)=>r.items.filter(i=>i.group===g);
 
 console.log('(a) 버전');
-ok(/version:'0\.2[67]'/.test(SRC)&&(SRC.match(/version:'0\.\d+'/g)||[]).length===1,'version 0.26 (1 곳)');
+ok(/version:'0\.2[678]'/.test(SRC)&&(SRC.match(/version:'0\.\d+'/g)||[]).length===1,'version 0.26 (1 곳)');
 ok(/v0\.26 \(2026-12-10 指示書 R54/.test(SRC),'맨 위 주석 v0.26 한 줄');
 ok(!!OLD,'옛 판 v0.25 (git 1d18a6c) 읽음 — 클론에서 돌릴 것');
 
