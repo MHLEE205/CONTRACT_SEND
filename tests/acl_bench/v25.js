@@ -43,7 +43,7 @@ const DRG=[13.7,12.7,16.0,10.9,12.8,13.2,12.4,11.8,13.1,12.6];
   const p=ACL.ovParas(T.acl.fields.description.text, T.acl.fields.description.ys, null, 'DR').find(x=>x.m==='**');
   ok(p&&p.text.split('\n').length===2&&/NUMBER 0000 1111 2222 3333$/.test(p.text),'(b1) ovParas (DR): 「**」 단락 = 2 줄 (13.6pt 이어짐)',p);
   const p0=ACL.ovParas(T.acl.fields.description.text, T.acl.fields.description.ys).find(x=>x.m==='**');
-  ok(p0&&p0.text.split('\n').length===1,'(b2) 様式을 안 주면 (NACCS · 그 밖) = v0.24 와 같음 (9pt × 1.5 = 13.5 → 끊김)',p0);
+  ok(p0&&p0.text.split('\n').length===1,'(b2) 양식을 안 주면 (NACCS · 그 밖) = v0.24 와 같음 (9pt × 1.5 = 13.5 → 끊김)',p0);
   const r=ACL.compareOne(T.acl, T.cp), d=item(r,'description'), c=item(r,'consignee');
   ok(d&&d.status!=='DIFF'&&!r.kinds['相違:Description:ACLだけ'],'(b3) compareOne 새 판: Description 「ACLだけ」 相違 없음',d&&[d.status,d.kind,d.detail]);
   ok(c&&c.status!=='DIFF'&&c.status!=='DROP','(b4) Consignee = 一致 · 表記差 (끝 「TAX ID NUMBER …」 까지 이어짐)',c&&[c.status,c.kind]);
