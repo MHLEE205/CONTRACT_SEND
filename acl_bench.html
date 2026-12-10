@@ -144,6 +144,7 @@ tr.ab-d td{background:var(--surface)}
    v0.24 (2026-12-08 指示書 R24F · REQ-12 · REQ-13 · 形さん 「NAHA の ACL = DR」): ① HS Code(Main) を S/I の HS (最初の明細) と別に比べる (hsMainItem · 数字の前 6 桁 · 違えば 相違 · 後ろの桁だけ = 表記差 · 空欄 = 対象外) ·
      ② D/R 様式 (B/L INSTRUCTIONS (Container Vessel Only) · 「ACL情報」 なし) = classifyFormat 'DR' · readDr (文字の位置で欄を読む → readNaccs と同じ形) · readAcl (様式で振り分け) · 様式にない欄 (NACCS 表示欄 · HS Code(Main)) = 対象外
    v0.25 (2026-12-10 指示書 R52 · 決定 D-34 ②): D/R 様式の 「*」 の続きの段落 — 行の間隔の基準 = その ACL の行の間隔 (最頻値 · ovPitch) · v0.24 は 9pt 固定の 1.5 倍 (13.5pt) で 13.6pt の行を空き行と見て 段落が切れ、残った行が Description の 「ACLだけ」 になっていた · NACCS · 空き行の決まり (1.5 倍) は同じ
+   v0.26 (2026-12-10 指示書 R54 · 決定 D-35 ①): コンテナ表の行の始まり = コンテナの列の 4 文字 + 7 桁 だけ (readNaccs · readDr) — シールの列のハイフンなしシール (MLJP0363194 · 同じ形) を行にしない · シールの列の値はシールのまま · その頁でコンテナの列に 0 = v0.25 と同じ / notCntr: COMPASS のシール番号と同じ値も コンテナとして数えない (INFO) — 読み取りの直し (判定の基準は変えない)
    v0.21 (2026-11-25 指示書 THOR_22 N11 · 形さん): CP-A04 · 「L/C の文言で直す」 · S/I 推薦の支払条件 = 42C の 「支払条件の部分だけ」 (payTerm — 前の 「… WILL BE PAID AT」 · 後ろの 「AGAINST THE PRESENTATION …」 を外す · 中は L/C の文字そのまま · DAYS DAYS も)
    v0.20 (2026-11-25 指示書 THOR_19 ①-1 · ①-4 · 形さん P1 · 리나이 Q4): CP-A04 = L/C 42C の原文どおり (表記差は 空白 · 大文字小文字だけ · BL ↔ B/L ↔ BILL OF LADING · 足した文 = 相違 · 理由 cx42Diff) ·
      B/L ドラフト送付先メール (AI で決まらない) = 規則の値と 「?」 以外 全部同じなら 一致 (mailWild)
@@ -365,13 +366,17 @@ const ACL = (()=>{
       if(hs.some(h=>h.k==='colContainer')) cols=hs.slice().sort((a,b)=>a.x-b.x); else if(cols) inherited=true; else return;
       const headY=inherited?1e9:Math.min(...cols.map(c=>c.y));
       const items=(pages[pi].items||[]);
-      const anchors=[]; items.forEach(it=>{ tokensOn([it], it.y).forEach(t=>{ if(ISO.test(t.s)&&it.y<headY-2) anchors.push({s:t.s, x:t.x, y:it.y}); }); });
+      /* v0.26 (R54 · 決定 D-35 ①): 行の始まり = コンテナの列 (colContainer) の 4 文字 + 7 桁 だけ — シールの列の 「MLJP0363194」 (ハイフンなし · 同じ形) を行にしない。
+         その頁でコンテナの列に 1 つもない (列の位置が合わない ACL) = v0.25 と同じ (どの列でも · fb) */
+      const nearCol=cx=>{ let best=null; cols.forEach(c=>{ if(!best||Math.abs(c.c-cx)<Math.abs(best.c-cx)) best=c; }); return best; };
+      const all=[]; items.forEach(it=>{ tokensOn([it], it.y).forEach(t=>{ if(ISO.test(t.s)&&it.y<headY-2){ const c=nearCol(t.x+t.w/2); all.push({s:t.s, x:t.x, y:it.y, col:c?c.k:null}); } }); });
+      const inCol=all.filter(a=>a.col==='colContainer'), fb=!inCol.length, anchors=fb?all:inCol;
       anchors.sort((a,b)=>b.y-a.y).forEach(a=>{
         const toks=tokensOn(items, a.y), byCol={};
         toks.filter(t=>!isNoise(t.s)).forEach(t=>{ const cx=t.x+t.w/2;   /* 行の印「1)」等は除く */ let best=null; cols.forEach(c=>{ if(!best||Math.abs(c.c-cx)<Math.abs(best.c-cx)) best=c; }); if(best) (byCol[best.k]=byCol[best.k]||[]).push(t.s); });
         const g=k=>(byCol[k]||[]).join(' ');
         const pk=byCol.colPkgs||[], pkN=pk.filter(x=>/^\d+$/.test(x)), bales=pkN.length?+pkN[pkN.length-1]:null;
-        const row={page:pi+1, container:a.s, seal:(byCol.colSeal||[]).filter(x=>!ISO.test(x)).join(' '), type:g('colType'), size:g('colSize'), kind:pk.filter(x=>!/^\d+$/.test(x)&&x!=='BL').join(' '),
+        const row={page:pi+1, container:a.s, seal:(byCol.colSeal||[]).filter(x=>!fb||!ISO.test(x)).join(' '), type:g('colType'), size:g('colSize'), kind:pk.filter(x=>!/^\d+$/.test(x)&&x!=='BL').join(' '),
           bales, cargo:num(g('colCargo')), measure:num(g('colMeasure')), tare:num(g('colTare')), inherited};
         row.conf=(row.seal&&row.bales!=null&&row.cargo!=null)?'SURE':'AMBIGUOUS';
         rows.push(row); });
@@ -458,7 +463,10 @@ const ACL = (()=>{
       if(c0){ cols=DR_COLS.map(k=>{ const L=pg.ph.filter(l=>l.label===k&&Math.abs(l.y-c0.y)<=10).sort((a,b)=>b.y-a.y)[0]; return L?{k, c:(L.x1+L.x2)/2, y:L.y}:null; }).filter(Boolean);
         if(!cols.some(c=>c.k==='cNumber')){ const p=cols.find(c=>c.k==='cPkgs'); if(p) p.k='cNumber'; } }
       if(!cols) return; const inherited=!c0, headY=c0?Math.min(...cols.map(c=>c.y)):1e9, items=(pages[pi].items||[]);
-      const anchors=[]; items.forEach(it=>{ tokensOn([it], it.y).forEach(t=>{ if(ISO.test(t.s)&&it.y<headY-2) anchors.push({s:t.s, y:it.y}); }); });
+      /* v0.26 (R54): readNaccs と同じ — 行の始まり = コンテナの列 (cContainer) の番号だけ · その頁で 0 = v0.25 と同じ (どの列でも) */
+      const nearCol=cx=>{ let best=null; cols.forEach(c=>{ if(!best||Math.abs(c.c-cx)<Math.abs(best.c-cx)) best=c; }); return best; };
+      const all=[]; items.forEach(it=>{ tokensOn([it], it.y).forEach(t=>{ if(ISO.test(t.s)&&it.y<headY-2){ const c=nearCol(t.x+t.w/2); all.push({s:t.s, y:it.y, col:c?c.k:null}); } }); });
+      const inCol=all.filter(a=>a.col==='cContainer'), anchors=inCol.length?inCol:all;
       anchors.sort((a,b)=>b.y-a.y).forEach(a=>{
         const by={}; tokensOn(items, a.y).filter(t=>!isNoise(t.s)).forEach(t=>{ const cx=t.x+t.w/2; let best=null; cols.forEach(c=>{ if(!best||Math.abs(c.c-cx)<Math.abs(best.c-cx)) best=c; }); (by[best.k]=by[best.k]||[]).push(t.s); });
         const g=k=>by[k]||[], isN=x=>/^\d+$/.test(x), mid=g('cType').concat(g('cNumber')), bl=mid.filter(isN);
@@ -1304,8 +1312,10 @@ const ACL = (()=>{
       add('本船・港',k,lb,r.status==='MATCH'||r.status==='NOTATION'?r.status:'DIFF',used?siJoin(used.v).text:exp,v,note.join(' · '),r.status==='MATCH'?'':r.status==='NOTATION'?(r.kind?r.kind+':'+lb:'表記差:'+lb):'揚地 相違 (S/I):'+lb); ovTag(k); });
     // 3. コンテナ (セット)
     /* v0.9 P2: ACL の 「コンテナ」 の行のうち、チェックデジットが合わず COMPASS にもない番号 (ブッキング番号 OSJK… 等) はコンテナとして数えない */
-    const cpNo=new Set((cp.containers||[]).map(c=>idK(c.crcf9_container_no)).filter(Boolean)), notCntr=acl.rows.filter(r=>!cntrOk(r.container)&&!cpNo.has(idK(r.container)));
-    if(notCntr.length){ acl=Object.assign({},acl,{rows:acl.rows.filter(r=>notCntr.indexOf(r)<0)}); add('コンテナ','notCntr','コンテナ番号でない行','INFO','',notCntr.map(r=>r.container).join(', '),'チェックデジットが合わず COMPASS にもない (ブッキング番号など) — コンテナとして数えない',''); }
+    /* v0.26 (R54 · 決定 D-35 ①): COMPASS のコンテナに無く COMPASS の シール番号 と同じ値 (チェックデジットが偶然合う) も コンテナとして数えない (読み違いの安全網 · シールの照合はそのまま) */
+    const cpNo=new Set((cp.containers||[]).map(c=>idK(c.crcf9_container_no)).filter(Boolean)), cpSeal=new Set((cp.containers||[]).map(c=>idK(c.crcf9_seal_no)).filter(Boolean)),
+      notCntr=acl.rows.filter(r=>!cpNo.has(idK(r.container))&&(!cntrOk(r.container)||cpSeal.has(idK(r.container)))), asSeal=notCntr.filter(r=>cntrOk(r.container));
+    if(notCntr.length){ acl=Object.assign({},acl,{rows:acl.rows.filter(r=>notCntr.indexOf(r)<0)}); add('コンテナ','notCntr','コンテナ番号でない行','INFO','',notCntr.map(r=>r.container).join(', '),'チェックデジットが合わず COMPASS にもない (ブッキング番号など) — コンテナとして数えない'+(asSeal.length?' · COMPASS のシール番号と同じ ('+asSeal.map(r=>r.container).join(', ')+')':''),''); }
     const sc=compareSets(acl.rows, cp.containers);
     sc.sets.forEach(s=>{ const rd=s.diffs.filter(d=>d.read);
       /* v0.4 (Step 4): シール番号の中の空白だけ違う (COMPASS 「AB 123」 ↔ ACL 「AB123」) → 表記 (compareSets は変えず、ここで分ける) */
@@ -2818,7 +2828,7 @@ function startPage(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'ACL 照合試験', version:'0.25', date:'2026-12-10',
+  sys:'D-00', name:'ACL 照合試験', version:'0.26', date:'2026-12-10',
   desc:'ACL (NACCS PDF) を座標で読み、COMPASS の S/I (sino 1) · ブッキング · コンテナ (セット) · 表示欄 (S/I ルールマスター) と 100% 照合 · 担当者メールの実績と突き合わせ (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/acl_bench.html',
