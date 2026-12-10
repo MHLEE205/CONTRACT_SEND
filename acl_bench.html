@@ -145,6 +145,7 @@ tr.ab-d td{background:var(--surface)}
      ② D/R 様式 (B/L INSTRUCTIONS (Container Vessel Only) · 「ACL情報」 なし) = classifyFormat 'DR' · readDr (文字の位置で欄を読む → readNaccs と同じ形) · readAcl (様式で振り分け) · 様式にない欄 (NACCS 表示欄 · HS Code(Main)) = 対象外
    v0.25 (2026-12-10 指示書 R52 · 決定 D-34 ②): D/R 様式の 「*」 の続きの段落 — 行の間隔の基準 = その ACL の行の間隔 (最頻値 · ovPitch) · v0.24 は 9pt 固定の 1.5 倍 (13.5pt) で 13.6pt の行を空き行と見て 段落が切れ、残った行が Description の 「ACLだけ」 になっていた · NACCS · 空き行の決まり (1.5 倍) は同じ
    v0.26 (2026-12-10 指示書 R54 · 決定 D-35 ①): コンテナ表の行の始まり = コンテナの列の 4 文字 + 7 桁 だけ (readNaccs · readDr) — シールの列のハイフンなしシール (MLJP0363194 · 同じ形) を行にしない · シールの列の値はシールのまま · その頁でコンテナの列に 0 = v0.25 と同じ / notCntr: COMPASS のシール番号と同じ値も コンテナとして数えない (INFO) — 読み取りの直し (判定の基準は変えない)
+   v0.27 (2026-12-10 指示書 R55 · 決定 #55 D-32): 合計に 2 行 — 「NET 重量 (KG)」 = 品名の欄の NET (NET WEIGHT · NET WT · N/W · N.W. の後ろの 数 + 単位 · MT = × 1000) ↔ COMPASS の N/W 合計 (kg · 丸めの差も 相違 · #20 · 読めない = 読取確認) · 「NET と GROSS」 = ACL の中で NET > GROSS (総重量の欄) = 相違 (GROSS が読めない = 読取確認) · NET の語がない ACL = 行なし · コンテナ番号の行の N/W は数えない (aclNet · netItems) · 他の判定は v0.26 と同じ
    v0.21 (2026-11-25 指示書 THOR_22 N11 · 形さん): CP-A04 · 「L/C の文言で直す」 · S/I 推薦の支払条件 = 42C の 「支払条件の部分だけ」 (payTerm — 前の 「… WILL BE PAID AT」 · 後ろの 「AGAINST THE PRESENTATION …」 を外す · 中は L/C の文字そのまま · DAYS DAYS も)
    v0.20 (2026-11-25 指示書 THOR_19 ①-1 · ①-4 · 形さん P1 · 리나이 Q4): CP-A04 = L/C 42C の原文どおり (表記差は 空白 · 大文字小文字だけ · BL ↔ B/L ↔ BILL OF LADING · 足した文 = 相違 · 理由 cx42Diff) ·
      B/L ドラフト送付先メール (AI で決まらない) = 規則の値と 「?」 以外 全部同じなら 一致 (mailWild)
@@ -1227,6 +1228,39 @@ const ACL = (()=>{
     return {ok:!missing.length&&!extra.length, missing, extra, n:its.length};
   }
 
+  /* v0.27 (R55 · 決定 #55 D-32): ACL の品名の欄 (Description) の NET 重量 — 「NET WEIGHT」 「NET WT」 「N/W」 「N.W.」 の後ろ (語 AND GROSS WEIGHT TOTAL OF · 記号 · 改行 をまたいで) の最初の 数 + 単位 (KG · KGS · MT · M/T · TON) ·
+     後ろに無ければ 同じ行の前の 数 + 単位 · コンテナ番号のある行 = コンテナごとの重量 (数えない) · 単位 MT = × 1000 → kg · 見つけた NET の語の数 = labels (数が読めない = 不明) */
+  const NET_LABEL = /\bNET\s*(?:WEIGHT|WGT|WT)\b\.?|\bN\s*\/\s*W\b\.?|\bN\.\s*W\b\.?/g;
+  const NET_GAP = /^(?:[\s:：.,#\-()=]|\bAND\b|\bGROSS\b|\bWEIGHT\b|\bWGT\b|\bWT\b|\bTOTAL\b|\bOF\b|\bIN\b)*/;
+  const NET_VAL = /^(\d[\d,]*(?:\.\d+)?)\s*(KILOGRAMS?|KILOS?|KGS?|MTS?|M\s*\/\s*T|METRIC\s+TONS?|TONS?)(?![A-Z])/;
+  const NET_PREV = /(\d[\d,]*(?:\.\d+)?)\s*(KILOGRAMS?|KILOS?|KGS?|MTS?|M\s*\/\s*T|METRIC\s+TONS?|TONS?)[\s:：.,#\-()]*$/;
+  const netKg = (v, u) => { const n=+String(v).replace(/,/g,''); return /^K/.test(u)?n:n*1000; };
+  function aclNet(text){
+    const U=upA(text), out={labels:0, vals:[], cntr:0}; let m; NET_LABEL.lastIndex=0;
+    while((m=NET_LABEL.exec(U))){ const ls=U.lastIndexOf('\n', m.index)+1, le=U.indexOf('\n', m.index), line=U.slice(ls, le<0?U.length:le);
+      if(/\b[A-Z]{4}\s?\d{6,7}\b/.test(line)){ out.cntr++; continue; }   // コンテナの行 (コンテナごとの N/W) は合計ではない
+      out.labels++; const rest=U.slice(m.index+m[0].length), g=rest.match(NET_GAP)[0], v=rest.slice(g.length).match(NET_VAL);
+      if(v){ out.vals.push({text:(v[1]+' '+v[2]).replace(/\s+/g,' '), kg:netKg(v[1], v[2].replace(/\s+/g,'')), total:/\bTOTAL\b/.test(U.slice(Math.max(ls,m.index-12), m.index))}); continue; }
+      const p=U.slice(ls, m.index).match(NET_PREV); if(p) out.vals.push({text:(p[1]+' '+p[2]).replace(/\s+/g,' '), kg:netKg(p[1], p[2].replace(/\s+/g,'')), total:/\bTOTAL\b/.test(U.slice(ls, m.index))}); }
+    return out; }
+  const kgStr = n => n==null?'':(Math.round(n*1000)/1000).toLocaleString('en-US',{maximumFractionDigits:3});
+  const kgSame = (a, b) => a!=null&&b!=null&&Math.round(a*1000)===Math.round(b*1000);
+  /* NET の行 2 つ — 'total:net' (NET 重量 ↔ COMPASS N/W 合計) · 'acl:netgross' (ACL の中の NET と GROSS) */
+  function netItems(F, T, sc, cp){
+    const out=[], f=F.description; if(!f||f.conf!=='SURE') return out;   // 品名の欄が読めない → 品名の行が 読取確認 (ここでは行を出さない)
+    const N=aclNet(dash(f.text)); if(!N.labels) return out;   // NET の語がない ACL = 行なし
+    const it=(key,label,status,e,a,detail,kind)=>out.push({group:'合計',key,label,status,expected:e==null?'':String(e),actual:a==null?'':String(a),detail:detail||'',kind:kind||''});
+    if(!N.vals.length){ it('total:net','NET 重量 (KG)','READ_CHECK','','','品名の欄に NET の語はあるが 数 · 単位を読めない — ACL を開いて確認','読取確認要:NET 重量'); return out; }
+    const ks=[...new Set(N.vals.map(v=>Math.round(v.kg*1000)))], tot=N.vals.filter(v=>v.total), net=ks.length===1?N.vals[0].kg:tot.length&&new Set(tot.map(v=>Math.round(v.kg*1000))).size===1?tot[0].kg:N.vals.reduce((s,v)=>s+v.kg,0);
+    const how=ks.length===1?'':tot.length&&new Set(tot.map(v=>Math.round(v.kg*1000))).size===1?' (TOTAL の値)':' (品名の欄の NET の和)', at=N.vals.map(v=>v.text).join(' · ');
+    const rows=(cp.containers||[]).filter(c=>c&&c.crcf9_container_no), miss=rows.filter(c=>c.crcf9_n_w==null||c.crcf9_n_w==='');
+    const cpNw=rows.reduce((s,c)=>s+(+c.crcf9_n_w||0),0);
+    if(!rows.length||miss.length) it('total:net','NET 重量 (KG)','READ_CHECK','',kgStr(net)+' ('+at+')',!rows.length?'COMPASS のコンテナがない — NET を比べられない':'COMPASS の N/W が空のコンテナ '+miss.length+' 本 — NET を比べられない','読取確認要:NET 重量');
+    else { const same=kgSame(net, cpNw); it('total:net','NET 重量 (KG)',same?'MATCH':'DIFF',kgStr(cpNw),kgStr(net),'ACL 品名の欄 「'+at+'」'+how+' ↔ COMPASS N/W 合計 '+kgStr(cpNw)+' KG ('+rows.length+' 本)'+(same?'':' — 丸めの差も相違'),same?'':'合計相違:NET 重量'); }
+    if(T.weight==null) it('acl:netgross','NET と GROSS','READ_CHECK','','NET '+kgStr(net),'ACL の GROSS (総重量) を読めず — NET と GROSS を比べられない','読取確認要:NET と GROSS');
+    else { const tw=String((F.totalWeight&&F.totalWeight.text)||''), gross=/\b(?:MTS?|M\s*\/\s*T|TONS?)\b/i.test(tw)&&!/\bKGS?\b/i.test(tw)?T.weight*1000:T.weight, big=Math.round(net*1000)>Math.round(gross*1000);
+      it('acl:netgross','NET と GROSS',big?'DIFF':'MATCH','NET ≦ GROSS','NET '+kgStr(net)+' · GROSS '+kgStr(gross),big?'NET が GROSS より大きい (ACL の中)':'',big?'ACL 内部不整合:NET が GROSS より大きい':''); }
+    return out; }
   /* 1 件の照合 — acl = readNaccs() · cp = COMPASS 取得結果 → {verdict, items, kinds, sets, xx} */
   function compareOne(acl, cp, opts){
     opts=opts||{};
@@ -1348,6 +1382,8 @@ const ACL = (()=>{
     if(T.bales!=null&&T.bales!==aclSumB) add('合計','acl:bales','ACL 内 Bales (行の和 ↔ 合計)',(rowMiss||aiB)?'READ_CHECK':'DIFF',aclSumB,T.bales,(rowMiss||aiB)?(rowMiss?'コンテナの行を読み落とした可能性':'AI 2 回で 行の Bales が違う'):'',(rowMiss||aiB)?'読取確認要:コンテナ行':'ACL 内部不整合');
     if(T.weight!=null&&T.weight!==aclSumW) add('合計','acl:weight','ACL 内 重量 (行の和 ↔ 合計)',(rowMiss||aiW)?'READ_CHECK':'DIFF',aclSumW,T.weight,(rowMiss||aiW)?(rowMiss?'コンテナの行を読み落とした可能性':'AI 2 回で 行の重量が違う'):'',(rowMiss||aiW)?'読取確認要:コンテナ行':'ACL 内部不整合');
     if(rowMiss) add('合計','acl:count','ACL 内 本数 (行の数 ↔ 記載)','READ_CHECK',acl.rows.length,T.containers,'コンテナの行の数と記載の本数が違う — 行を読めていない','読取確認要:コンテナ行数');
+    /* v0.27 (R55 · 決定 #55 D-32): 品名の欄の NET 重量 ↔ COMPASS N/W の合計 (kg · 丸めの差も 相違 · #20) · ACL の中の NET > GROSS = 相違 · NET の語がない ACL = 行なし */
+    netItems(F, T, sc, cp).forEach(d=>{ items.push(d); if(d.kind) kind(d.kind); });
     /* v0.6: S/I の内容項目 (最終確認 · Description の項目比較で使う) — 港 = 欄別比較で使った S/I の港 */
     const portOf=k=>{ const it=items.find(i=>i.key===k); return it&&it.status!=='INFO'?it.expected:''; };
     const SI=siItems({shipper:ex.shipper, consignee:ex.consignee, notify:ex.notify, marks:ex.marks, description:ex.description}, {pol:ex.pol, pod:portOf('pod'), delivery:portOf('delivery')}, ex.si&&ex.si.cr49f_s_iid?descParts(ex.si,cp):[]);
@@ -1452,7 +1488,7 @@ const ACL = (()=>{
   const NA_MAP = {booking:['booking'], masterBl:['masterBl'], vessel:['vessel','voy'], receipt:['receipt'], pol:['pol'], pod:['pod'], delivery:['delivery'],
     shipper:['shipper'], consignee:['consignee'], notify:['notify'], alsoNotify:['alsoNotify'], description:['description'], marks:['marks'],
     'disp:wayBill':['wayBill'], 'disp:received':['received'], 'disp:originals':['originals'], 'disp:freight':['freight'], 'disp:agentSign':['agentSign'], 'disp:shipperMail':['shipperMail'],
-    'lc:originals':['originals'], 'lc:consignee_acl':['consignee'], hsMain:['hsMain'], 'total:containers':['totalContainers','numberOf'], 'total:bales':['totalPkgs'], 'total:weight':['totalWeight'], 'instr:cntr':['description']};
+    'lc:originals':['originals'], 'lc:consignee_acl':['consignee'], hsMain:['hsMain'], 'total:containers':['totalContainers','numberOf'], 'total:bales':['totalPkgs'], 'total:weight':['totalWeight'], 'instr:cntr':['description'], 'total:net':['description'], 'acl:netgross':['description','totalWeight']};   // v0.27
   const NA_NOTE = 'この様式に欄がない — 対象外 (相違にしない)';
   /* v0.16 (E-2 형님 D2 「(가)」): 乙仲様式で 欄の印刷ラベルに 「Combined Transport」 が付く Place of Receipt / Delivery — ACL が空欄 (S/I に値) = 参考 (INFO) · 値があって違う = 今までどおり 相違 */
   const CT_ONLY = {keys:['receipt','delivery'], label:/COMBINED\s*TRANSPORT/i, note:'複合輸送 (Combined Transport Only) の欄が空欄 — 参考 (相違にしない)',
@@ -1965,7 +2001,7 @@ const ACL = (()=>{
   const GROUP_ORDER = ['ブッキング','本船・港','コンテナ','合計','文面','表示欄'];
   const ITEM_JA = {booking:'ブッキング番号', masterBl:'B/L 番号', multi:'同じ Invoice のブッキング', vessel:'本船・航海', receipt:'受取地', pol:'積地', pod:'揚地', delivery:'引渡地',
     shipper:'荷送人', consignee:'荷受人', notify:'通知先', alsoNotify:'第二通知先', description:'品名・記載', marks:'荷印',
-    'total:containers':'コンテナ本数', 'total:bales':'総 Bales', 'total:weight':'総重量 (KG)', 'acl:bales':'ACL の中の Bales 合計', 'acl:weight':'ACL の中の重量合計', 'acl:count':'ACL の中の本数',
+    'total:containers':'コンテナ本数', 'total:bales':'総 Bales', 'total:weight':'総重量 (KG)', 'total:net':'NET 重量 (KG)', 'acl:netgross':'ACL の中の NET と GROSS', 'acl:bales':'ACL の中の Bales 合計', 'acl:weight':'ACL の中の重量合計', 'acl:count':'ACL の中の本数',
     cpBlank:'COMPASS のコンテナ番号 未入力', dupA:'ACL の中で同じコンテナが 2 回'};
   const MARK = {MATCH:['✓','一致','ok'], NOTATION:['△','表記差','note'], PRACTICE:['△','表記差','note'], DIFF:['✗','相違','ng'], DROP:['✗','相違','ng'], ADD:['✗','相違','ng'], READ_CHECK:['ー','読めず','read'], INFO:['ー','対象外','na']};
   function itemName(i){ const k=String(i.key||''); if(/^set:/.test(k)) return 'コンテナ '+k.slice(4); if(/^aclOnly:/.test(k)) return 'ACL だけにあるコンテナ '+k.slice(8); if(/^cpOnly:/.test(k)) return 'COMPASS だけにあるコンテナ '+k.slice(7);
@@ -2421,6 +2457,7 @@ const ACL = (()=>{
     /* v0.5 */ ACL_SHAPES, ACL_TEMP_RE, aclScan, aclPick, CNTR_TYPES, typeKey, sameType, OV_KEYS, ovParas, ovPitch, ovJoinText, overflowJoin, ITEM_JA, itemName, viewOf, lineDiff, viewHtml,
     /* v0.24 */ DR_LABELS, DR_KEY, drLabelKey, DR_SOFT, DR_FIELDS, DR_NA, DR_GOODS, DR_COLS, isDr, readDr, readAcl, TEXT_FORMATS, DR_JA, HS_MAIN, hsText, hsDigits, hsMainItem, HS_SEG, siHsOf, HS_SRC, hsFixOf,
     /* v0.4 */ aclName, BOOKING_W, podPlan, podExcludeRules, SCOPE_ORDER, WB_TYPES, diffSub, overflowMove, editDist, CAS_DISCHARGE, relPath, inSourceDirs, groupTargets, pageLines, pageText, phrases, layout, cellOf, classifyFormat, readNaccs,
+    /* v0.27 */ NET_LABEL, aclNet, netItems, kgSame,
     substituteBlText1, productNameMap, aggregateItems, pickBlSi, descBlock, polText, expected, compareText, charDiff, compareSets, compareOne, stripLocode,
     guardOut, runId, toCsv, kindTable, summaryMd,
     /* v0.3 */ wsSplit, verdictOf, DISP, dispRules, pickDispRule, dispItems, parseCsv, MAIL_RULE, mailKind, extractPairs, extractDispRequests, mailsFromCsv, pairState,
@@ -2828,7 +2865,7 @@ function startPage(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'ACL 照合試験', version:'0.26', date:'2026-12-10',
+  sys:'D-00', name:'ACL 照合試験', version:'0.27', date:'2026-12-10',
   desc:'ACL (NACCS PDF) を座標で読み、COMPASS の S/I (sino 1) · ブッキング · コンテナ (セット) · 表示欄 (S/I ルールマスター) と 100% 照合 · 担当者メールの実績と突き合わせ (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/acl_bench.html',

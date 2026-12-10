@@ -9,7 +9,7 @@ const ok=(c,m,info)=>{ if(c){pass++;console.log('PASS',m);} else {fail++;console
 const item=(r,k)=>r.items.find(i=>i.key===k);
 
 console.log('버전');
-ok(/version:'0\.2[456]'/.test(SRC),'version 0.24');
+ok(/version:'0\.2[4567]'/.test(SRC),'version 0.24');
 ok(/v0\.24 \(2026-12-08 指示書 R24F/.test(SRC),'맨 위 주석 v0.24 한 줄');
 
 console.log('① HS Code(Main)');

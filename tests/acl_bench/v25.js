@@ -14,7 +14,7 @@ const ok=(c,m,info)=>{ if(c){pass++;console.log('PASS',m);} else {fail++;console
 const item=(r,k)=>r.items.find(i=>i.key===k);
 
 console.log('버전');
-ok(/version:'0\.2[56]'/.test(SRC)&&(SRC.match(/version:'0\.\d+'/g)||[]).length===1,'version 0.25 (1 곳)');
+ok(/version:'0\.2[567]'/.test(SRC)&&(SRC.match(/version:'0\.\d+'/g)||[]).length===1,'version 0.25 (1 곳)');
 ok(/v0\.25 \(2026-12-10 指示書 R52/.test(SRC),'맨 위 주석 v0.25 한 줄');
 ok(typeof ACL.ovPitch==='function','ovPitch 내보냄');
 
