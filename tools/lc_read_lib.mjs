@@ -56,7 +56,12 @@ function parseTolerance(text){
 const FREIGHT_RE=/FREIGHT\s+(PREPAID|COLLECT)/i;
 /* 日付 → YYYY-MM-DD: A1C.swiftDate (MMM DD, YYYY · YYMMDD · DD/MM/YYYY · YYYY-MM-DD) + タグ値の YYMMDD が語に続く形 (「260327BENEFICIARY …」 · MT710 の 31D) · YY-MM-DD */
 export function dateOf(A1, s){ const t=String(s||'').toUpperCase(); let m=t.match(/^\s*(\d{2})(\d{2})(\d{2})(?!\d)/)||t.match(/^\s*(\d{2})-(\d{2})-(\d{2})(?!\d)/);
-  if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31) return '20'+m[1]+'-'+m[2]+'-'+m[3]; return A1.swiftDate(t)||''; }
+  if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31) return '20'+m[1]+'-'+m[2]+'-'+m[3];
+  const d=dmyDot(t); if(d) return d; return A1.swiftDate(t)||''; }
+/* 1.4 (R48 · 決定 #53 D-28 4): 「DD.MM.YYYY」 (銀行の画面 「:31C: 02.12.2026」 · 「:31D: 05.02.2027 IN JAPAN」) = 日が先 (DD/MM/YYYY と同じ · A1C.swiftDate) — 頭の日付だけ · 月 1〜12 · 日 1〜31 でなければ 読まない */
+export const DMY_DOT_RE = /^\s*(\d{1,2})\.(\d{1,2})\.(\d{4})(?![\d.])/;
+export function dmyDot(s){ const m=String(s||'').match(DMY_DOT_RE); if(!m) return ''; const d=+m[1], mo=+m[2]; if(mo<1||mo>12||d<1||d>31) return '';
+  const iso=m[3]+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0'), dt=new Date(iso+'T00:00:00Z'); return isNaN(dt)||dt.toISOString().slice(0,10)!==iso?'':iso; }
 
 /* 1 契約 — r2 = {no, image, retried, extract:[read1, read2], checks} · lcText = lc_text/{契約}.txt の中身 */
 export function buildRecord(r2, lcText, ctx){
@@ -141,7 +146,7 @@ export function assembleRecord(p, ACL){
   const tol=parseTolerance(V('tolerance'));
   if(fields.tolerance) delete fields.tolerance.check_pct;
   if(tol.check && !(fields.tolerance&&fields.tolerance.check)){ fields.tolerance.check_pct=tol.check; checks.push({field:'tolerance.pct', reason:tol.check}); }
-  const exp=V('expiry'), expPlace=exp?String(exp).replace(/\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i,' ').replace(/^[\s,.:;]+|[\s,.:;]+$/g,'').replace(/\s+/g,' ').trim()||null:null;
+  const exp=V('expiry'), expPlace=exp?String(exp).replace(/\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{1,2}\.\d{1,2}\.\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i,' ').replace(/^[\s,.:;]+|[\s,.:;]+$/g,'').replace(/\s+/g,' ').trim()||null:null;
   const amt=viewTag(view,'32B'), am=amt&&amt.value.match(/^([A-Z]{3})\s*([\d,]+(?:\.\d+)?)/);
   const polT=V('port_loading'), podT=V('port_discharge');
   const hist=p.amend_history||[];
@@ -169,7 +174,8 @@ export function sameContent(a,b){ const s=o=>JSON.stringify(Object.assign({},o,{
    Amend が変えた欄は Amend の原文 (lc_text の 「=== … (AMENDn) ===」 の部分) から コードで出す (AI ではない) — 토르_4 fielddiff.mjs の方法:
      MT707 のタグ (:46B → 46A · :47B → 47A · :45B → 45A · :32B · :44C · :31E → 31D · :59 · :50 …) + 文の 「FIELD 47A NO. 23」 「FIELD 46A POINT 1」 「DELETE 46A POINT 4」 「FIELD 45A LINE NO 3」 「FIELD 50」
      番号があれば その番号の欄だけ · 番号がなければ そのタグ全部。:47B: /ADD/ が 「ALL OTHER TERMS … UNCHANGED」 だけなら 47A は変えない (C3)。 */
-export const LC_READ_VER = '1.3';   /* 1.3 (R32W2): remergeRecord が 直した欄に付いたもの (要件の行 · 条項 · 派生欄) も一緒に直す · remergeCheck (古い値が残れば 書かない) · remergeFiles (.md = renderMd + reqMd を まるごと作る) */
+export const LC_READ_VER = '1.4';   /* 1.4 (R48 · 決定 #53 D-28 4): 日付 「DD.MM.YYYY」 (日が先 · dmyDot) · 有効期限の場所から外す · redateRecord / redateFiles (読めなかった日付の欄だけ 今の規則で もう一度 · AI 0 · 他の所 バイト同じ) */
+/* 1.3 の行 */ const LC_READ_VER_13 = '1.3';   /* 1.3 (R32W2): remergeRecord が 直した欄に付いたもの (要件の行 · 条項 · 派生欄) も一緒に直す · remergeCheck (古い値が残れば 書かない) · remergeFiles (.md = renderMd + reqMd を まるごと作る) */
 const AMEND_HEAD = new Set(['20','21','23','27','52A','31C','26E','30','22A','71N','79','72Z']);
 const AMEND_MT707 = {'45B':'45A','46B':'46A','47B':'47A','32B':'32B','33B':'32B','34B':'32B','31E':'31D','44C':'44C','44D':'44C','39A':'39A','44E':'44E','44F':'44F','44A':'44A','44B':'44B','59':'59','50':'50','42C':'42C','43P':'43P','43T':'43T','48':'48','49':'49','71D':'71D',
   /* lc_read 1.2 (R32): Amend が 元のタグのまま (銀行の画面 「:31D: REPLACE …」 · MT707 の 31D 欄) でも対象 — 31D · 45A · 46A · 47A · 40E · 39B · 41A/41D · 42A/42D (AMEND_HEAD は従来どおり除く) */
@@ -241,7 +247,7 @@ export function remergeRecord(cur, lcText, ctx){
   const unTags=un.map(u=>u.tag), oldUn=JSON.stringify(cur.amend_unapplied||[]);
   if(!fixed.length && JSON.stringify(unTags)===oldUn) return null;
   const r=clone(cur); r.fields=fields;
-  fixed.forEach(x=>{ if(x.field==='expiry'){ r.expiry_date=x.after; const ev=fields.expiry.value; r.expiry_place=String(ev).replace(/\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i,' ').replace(/^[\s,.:;]+|[\s,.:;]+$/g,'').replace(/\s+/g,' ').trim()||null; }
+  fixed.forEach(x=>{ if(x.field==='expiry'){ r.expiry_date=x.after; const ev=fields.expiry.value; r.expiry_place=String(ev).replace(/\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{1,2}\.\d{1,2}\.\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i,' ').replace(/^[\s,.:;]+|[\s,.:;]+$/g,'').replace(/\s+/g,' ').trim()||null; }
     if(x.field==='latest_shipment') r.latest_shipment=x.after;
     r.checks=(r.checks||[]).filter(c=>c.field!==x.field); if(r.merge&&r.merge.fields) r.merge.fields[x.field]='amend'; });
   if(unTags.length) r.amend_unapplied=unTags; else delete r.amend_unapplied;
@@ -265,7 +271,7 @@ export function remergeReq(r, fixed, T, A1){ const q=r.doc_requirements, out=[];
   return out; }
 /* 1.3 (R32W2): 合わせ直した判 (next) ↔ 前の判 (prev) — 直した欄と それを使う所が みな新しい値か · 古い値が残っていないか。
    opt = {A1, md (新しい .md), prevMd (前の .md)} → {ok, problems:[…], uses:[…]} · problems が 1 つでもあれば 書かない */
-const DATE_TXT = /\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i;
+const DATE_TXT = /\b[A-Z]{3}[A-Z]*\.?\s+\d{1,2}(?:ST|ND|RD|TH)?\s*,?\s*\d{4}\b|^\s*\d{6}(?!\d)|^\s*\d{2}-\d{2}-\d{2}(?!\d)|\b\d{1,2}\/\d{1,2}\/\d{4}\b|\b\d{1,2}\.\d{1,2}\.\d{4}\b|\b\d{4}-\d{2}-\d{2}\b/i;
 const TOP_OF = {expiry:'expiry_date', latest_shipment:'latest_shipment'};
 export function remergeCheck(prev, next, opt){ opt=opt||{}; const A1=opt.A1, problems=[], uses=[];
   const fixed=(((next||{}).merge||{}).remerge||{}).fixed||[];
@@ -297,6 +303,45 @@ export function remergeCheck(prev, next, opt){ opt=opt||{}; const A1=opt.A1, pro
       if(b<a) problems.push('.md の 書類別の要件 の節が短い ('+a+' → '+b+' 行)'); }
     if(md.indexOf(FOOTER)<0) problems.push('.md にフッターがない'); }
   return {ok:!problems.length, problems:[...new Set(problems)], uses}; }
+/* 1.4 (R48 · 決定 #53 D-28 4): 日付が読めなかった欄 (check 「日付を YYYY-MM-DD にできない」) を 今の dateOf で もう一度 — AI 0 · 原文の値 (fields.*.value) は変えない
+   直す所 = fields.{欄}.date · fields.{欄}.check (消す) · checks の その欄の行 · 上の欄 (issue_date · expiry_date + expiry_place · latest_shipment) · 要件 (doc_requirements) の tag:31C / 31D / 44C の行の expect (行があれば)
+   + version +1 · created_at · redate (記録 · 上の欄) — それ以外は 1 バイトも変えない (redateCheck が 前 ↔ 後 を全部 比べる) · 直すものが無い = null */
+const REDATE = {issue_date:{top:'issue_date', tag:'31C'}, expiry:{top:'expiry_date', tag:'31D'}, latest_shipment:{top:'latest_shipment', tag:'44C'}};
+const NODATE = /^日付を YYYY-MM-DD にできない: /;
+const placeOf = v => String(v||'').replace(new RegExp(DATE_TXT.source,'i'),' ').replace(/^[\s,.:;]+|[\s,.:;]+$/g,'').replace(/\s+/g,' ').trim()||null;
+export function redateRecord(cur, ctx){ const {A1, now} = ctx||{}; if(!cur||!cur.fields) return null;
+  const r=clone(cur), fixed=[];
+  Object.keys(REDATE).forEach(k=>{ const f=r.fields[k]; if(!f||!NODATE.test(String(f.check||''))||f.value==null) return; const d=dateOf(A1, f.value); if(!d) return;
+    const X=REDATE[k]; fixed.push({field:k, tag:X.tag, value:f.value, before:r[X.top]==null?null:r[X.top], after:d});
+    f.date=d; f.check=null; r[X.top]=d; if(k==='expiry') r.expiry_place=placeOf(f.value);
+    r.checks=(r.checks||[]).filter(c=>!(c.field===k&&NODATE.test(String(c.reason||'')))); });
+  if(!fixed.length) return null;
+  const req=[]; const q=r.doc_requirements; if(q&&Array.isArray(q.rows)) fixed.forEach(x=>q.rows.forEach(w=>{ if(w.topic!=='tag:'+x.tag) return; if(w.expect!==x.after){ req.push({id:w.id, topic:w.topic, expect:[w.expect, x.after]}); w.expect=x.after; } }));
+  r.redate=(cur.redate||[]).concat([{tool:'lc_read '+LC_READ_VER+' (日付の読み直し · AI 0)', at:now, fixed, req}]);
+  r.version=(+cur.version||1)+1; r.created_at=now; return r; }
+/* 前 ↔ 後 を全部比べる — 変わってよい所 (上の redateRecord の所) の外が 1 つでも違えば ng (書かない) · 直した欄の値も確かめる · 原文の値は同じ */
+export function redateCheck(prev, next, opt){ opt=opt||{}; const A1=opt.A1, problems=[], uses=[], fixed=((((next||{}).redate)||[]).slice(-1)[0]||{}).fixed||[];
+  if(!prev||!next) return {ok:false, problems:['判がない'], uses};
+  if(+next.version!==(+prev.version||1)+1) problems.push('version '+prev.version+' → '+next.version+' (+1 でない)');
+  if(!fixed.length) problems.push('直した欄がない');
+  const allow=new Set(['.version','.created_at','.redate','.checks']); fixed.forEach(x=>{ const X=REDATE[x.field]; allow.add('.'+X.top); allow.add('.fields.'+x.field+'.date'); allow.add('.fields.'+x.field+'.check'); if(x.field==='expiry') allow.add('.expiry_place'); });
+  const rows=((next.doc_requirements||{}).rows)||[]; rows.forEach((w,i)=>{ if(fixed.some(x=>w.topic==='tag:'+x.tag)) allow.add('.doc_requirements.rows.'+i+'.expect'); });
+  const diffs=[]; const walk=(a,b,p)=>{ if(allow.has(p)) return; if(a&&b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)){ const ks=new Set(Object.keys(a).concat(Object.keys(b))); ks.forEach(k=>walk(a[k],b[k],p+'.'+k)); return; } if(JSON.stringify(a)!==JSON.stringify(b)) diffs.push(p); };
+  walk(prev, next, ''); diffs.forEach(p=>problems.push('変わってはいけない所が違う: '+p.slice(1)));
+  const pc=(prev.checks||[]), nc=(next.checks||[]); const want=pc.filter(c=>!fixed.some(x=>c.field===x.field&&NODATE.test(String(c.reason||'')))); if(JSON.stringify(want)!==JSON.stringify(nc)) problems.push('checks が 直した欄の行を消しただけ でない');
+  if(JSON.stringify((next.redate||[]).slice(0,-1))!==JSON.stringify(prev.redate||[])) problems.push('前の redate の記録が違う');
+  fixed.forEach(x=>{ const X=REDATE[x.field], f=(next.fields||{})[x.field]||{}, pf=(prev.fields||{})[x.field]||{};
+    const use=(where, got, want)=>{ uses.push({where, got, want, ok:got===want}); if(got!==want) problems.push(where+' = '+got+' (期待 '+want+')'); };
+    use(X.top, next[X.top], x.after); use('fields.'+x.field+'.date', f.date, x.after); use('fields.'+x.field+'.value (原文 · 同じ)', f.value, pf.value); if(A1) use('fields.'+x.field+'.value (日付)', dateOf(A1, f.value), x.after);
+    use('fields.'+x.field+'.check', f.check, null); });
+  if(opt.md!=null){ const md=String(opt.md); if(md.indexOf(FOOTER)<0) problems.push('.md にフッターがない'); if(next.doc_requirements&&md.indexOf('書類別の要件')<0) problems.push('.md に 書類別の要件 の節がない');
+    if(opt.prevMd!=null){ const n=s=>{ const L=String(s).split('\n'), i=L.findIndex(l=>/書類別の要件/.test(l)); return i<0?0:L.length-i; }, a=n(opt.prevMd), b=n(md); if(b<a) problems.push('.md の 書類別の要件 の節が短い ('+a+' → '+b+' 行)'); } }
+  return {ok:!problems.length, problems:[...new Set(problems)], uses}; }
+export function redateFiles(cur, ctx){ const rec=redateRecord(cur, ctx); if(!rec) return null;
+  const md=renderMd(rec)+(rec.doc_requirements&&ctx.reqMd?'\n\n'+ctx.reqMd(rec.doc_requirements):'');
+  const check=redateCheck(cur, rec, {A1:ctx.A1, md, prevMd:ctx.prevMd});
+  if(rec.doc_requirements&&!ctx.reqMd){ check.ok=false; check.problems.push('reqMd (lc_req_lib) が無い — .md の要件の節を作れない'); }
+  return {rec, md, check}; }
 /* 1.3 (R32W2): 合わせ直し → 書くもの まるごと: {rec, md, check} (変わらなければ null)。
    .md = 書類ツールの平素の書き方 renderMd(rec) + '\n\n' + reqMd(doc_requirements) (部分の直し 0) · reqMd = lc_req_lib の (ctx.reqMd) · 要件があるのに reqMd が無い = check ng */
 export function remergeFiles(cur, lcText, ctx){ const rec=remergeRecord(cur, lcText, ctx); if(!rec) return null;
@@ -424,6 +469,7 @@ export function renderMd(r){
     (g.fill||[]).forEach(x=>L.push('- 空欄を埋めた: '+esc(x)));
     (r.amend_unapplied||[]).forEach(t=>L.push('- ⚠️ Amend を反映できない欄: '+esc(t)+' — 原文を確認'));
     if(g.remerge&&(g.remerge.fixed||[]).length) L.push('- 合わせ直し ('+esc(g.remerge.tool)+' · '+esc(g.remerge.at)+'): '+g.remerge.fixed.map(x=>x.tag+' '+v(x.before)+' → '+v(x.after)+' (Amend '+x.amend+' の原文)').join(' · ')); }   /* 1.3 (R32W2) */
+  (r.redate||[]).forEach(g=>L.push('','- 日付の読み直し ('+esc(g.tool)+' · '+esc(g.at)+'): '+(g.fixed||[]).map(x=>x.tag+' 「'+esc(x.value)+'」 → '+esc(x.after)).join(' · ')));   /* 1.4 (R48) */
   if((r.amend_history||[]).length){ L.push('','## Amend の記録 (条件にしない文)','');
     r.amend_history.forEach(h=>L.push('- '+esc(h.tag)+(h.no?' '+esc(h.no):'')+(h.amend?' AMEND'+h.amend:'')+' — '+esc(h.quote)+' ('+esc(h.why)+')')); }
   L.push('','## 確認が必要 ('+(r.checks||[]).length+')','');

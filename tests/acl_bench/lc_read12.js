@@ -44,7 +44,7 @@ const AM1=[{no:1, file:'TEST-2612ZZ1_TLC0099_AMEND1.pdf', date:'2026-12-08'}];
   /* 1.1 (書類ツール が今 고정한 판 2cc68da) — 있으면 (b) · (f) 비교 */
   let O11=null; try{ const t=cp.execFileSync('git',['show','2cc68da:tools/lc_read_lib.mjs'],{cwd:REPO,encoding:'utf8',stdio:['ignore','pipe','ignore']}); const f=path.join(require('os').tmpdir(),'lc11_'+process.pid+'.mjs');
     fs.writeFileSync(f, t.replace("import { fileURLToPath } from 'node:url';","import { fileURLToPath } from 'node:url';").replace(/path\.resolve\(HERE, '\.\.'\)/, J(REPO))); O11=await import(require('url').pathToFileURL(f).href); }catch(e){ console.log('(1.1 비교 건너뜀: git 없음)'); }
-  eq(L.LC_READ_VER,'1.3','0 판 1.3 (R32W2 · 1.2 의 규칙 + 합쳐 고치기 같이)');
+  ok(['1.3','1.4'].indexOf(L.LC_READ_VER)>=0,'0 판 1.3 이상 (R32W2 · 1.2 의 규칙 + 합쳐 고치기 같이 · 1.4 = R48 날짜 DD.MM.YYYY · lc_read14.js)',L.LC_READ_VER);
 
   /* (a) 은행 화면 꼴 :31D: REPLACE */
   { const T=L.amendTargets(lcText(A_SCREEN),0); ok(!!T.tags['31D']&&!!T.tags['44C'],'(a)-1 :31D: REPLACE · :44C: REPLACE → 31D · 44C 대상',T.tags);
@@ -142,7 +142,7 @@ const AM1=[{no:1, file:'TEST-2612ZZ1_TLC0099_AMEND1.pdf', date:'2026-12-08'}];
     ok(F1.md===L.renderMd(F1.rec)+'\n\n'+Q.reqMd(F1.rec.doc_requirements),'(g)-c1 .md = renderMd(rec) + reqMd(doc_requirements) (書類ツール 평소 방식)');
     const sec=m=>{ const a=m.split('\n'), i=a.findIndex(l=>/書類別の要件/.test(l)); return i<0?0:a.length-i; };
     ok(sec(F1.md)>=sec(prevMd)&&sec(F1.md)>0,'(g)-c2 .md 요건 절 줄 수 '+sec(prevMd)+' → '+sec(F1.md)+' (이전 판 이상)');
-    ok(/- 合わせ直し \(lc_read 1\.3/.test(F1.md)&&F1.md.indexOf('✦ Powered by LEENAI Automation System')>=0,'(g)-c3 .md 에 합쳐 고친 기록 줄 · 푸터');
+    ok(/- 合わせ直し \(lc_read 1\.[34]/.test(F1.md)&&F1.md.indexOf('✦ Powered by LEENAI Automation System')>=0,'(g)-c3 .md 에 합쳐 고친 기록 줄 · 푸터');
     const F1b=L.remergeFiles(cur, lcText(A_SCREEN), ctx); ok(!F1b.check.ok&&F1b.check.problems.some(p=>/reqMd/.test(p)),'(g)-c4 요건 있는데 reqMd 없음 → 쓰기 0 (check ng)',F1b.check.problems);
     const short=L.remergeCheck(cur, F1.rec, {A1, md:L.renderMd(F1.rec), prevMd}); ok(!short.ok&&short.problems.some(p=>/書類別の要件/.test(p)),'(g)-c5 요건 절 빠진 .md (R32 꼴) → ng',short.problems);
     /* (d) 옛 값 남음 → 쓰기 0 */
