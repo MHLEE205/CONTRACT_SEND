@@ -62,6 +62,7 @@ node('v0.20 (형님 P1 CP-A04 = L/C 42C 원문 그대로 · 공백 · 대소문�
 node('v0.21 (지시서 THOR_22 N11 · 형님 — 42C 결제 조건 부분만 payTerm · 앞 「… WILL BE PAID AT」 · 뒤 「AGAINST THE PRESENTATION …」 뗌 · 안은 L/C 글자 그대로 (DAYS DAYS))','v21.js',[html],/v21 pass \d+ fail \d+/);
 node('v0.22 (지시서 THOR_25 N28 「**」 이어쓰기 = 그 칸 안 · ACL 의 연락처 줄 = 表記差 · 주요 칸 못 비교 = 読取確認 / N29 D-03 기본값 = D-03 원문 · 기본값 글 = 一致 · Description 조립 = D-03 코드와 같은 글)','v22.js',[html],/v22 pass \d+ fail \d+/);
 node('v0.24 (지시서 R24F · REQ-12 HS Code(Main) ↔ S/I HS 앞 6 자리 · REQ-13 NAHA 의 ACL = D/R (B/L Instructions 様式) 좌표 판독 · 表示欄 対象外 · 못 읽은 칸만 読取確認)','v24.js',[html],/v24 pass \d+ fail \d+/);
+node('v0.25 (지시서 R52 · 결정 D-34 ② D/R 의 「**」 단락 줄 간격 = 그 ACL 의 줄 간격 (최빈값 ovPitch) · 13.6pt 이어짐 · 진짜 다음 단락 18pt · 26.4pt 끊김 · NACCS = v0.24 바이트 같음)','v25.js',[html],/v25 pass \d+ fail \d+/);
 node('lc_read 1.1 (C1 「Amend 칸만 교체」 amend / fill / keep · 46A 삭제 · 訂正前 버림 · 파생 칸 · since · C3 UNCHANGED のみ · Amend 없는 판독 = e18253a)','lc_merge.js',[],/lcmerge pass \d+ fail \d+/);
 node('lc_read 1.3 (R32W2 — 合わせ直しで 直した欄に付いたもの (要件の行 expect · quote · 条項) も一緒 · .md = renderMd + reqMd まるごと · remergeCheck 古い値が残れば書かない) / 1.2 (R32 — Amend が 元のタグ :31D: · :46A: · :47A: (REPLACE · ADD) も対象 · :31E: は今と同じ · UNCHANGED = 変えない · 31D · 44C = Amend 原文の日付 · 反映できない欄 amend_unapplied · remergeRecord (AI 0) · Amend なし = 変化 0)','lc_read12.js',[],/lcread12 pass \d+ fail \d+/);
 node('lc_read 1.4 (R48 · 決定 #53 D-28 4 — 日付 DD.MM.YYYY = 日が先 · 有効期限の場所から外す · redateRecord / redateCheck / redateFiles = 読めなかった日付の欄だけ AI 0 · 他の所は同じ)','lc_read14.js',[],/lcread14 pass \d+ fail \d+/);

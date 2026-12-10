@@ -143,6 +143,7 @@ tr.ab-d td{background:var(--surface)}
    v0.23 (2026-11-30 指示書 THOR_44 T2): 試験画面の L/C 保管所の読み込みが lc_read/2 (要件付き) も受ける — エンジン (acl-core) の判定は変えない
    v0.24 (2026-12-08 指示書 R24F · REQ-12 · REQ-13 · 形さん 「NAHA の ACL = DR」): ① HS Code(Main) を S/I の HS (最初の明細) と別に比べる (hsMainItem · 数字の前 6 桁 · 違えば 相違 · 後ろの桁だけ = 表記差 · 空欄 = 対象外) ·
      ② D/R 様式 (B/L INSTRUCTIONS (Container Vessel Only) · 「ACL情報」 なし) = classifyFormat 'DR' · readDr (文字の位置で欄を読む → readNaccs と同じ形) · readAcl (様式で振り分け) · 様式にない欄 (NACCS 表示欄 · HS Code(Main)) = 対象外
+   v0.25 (2026-12-10 指示書 R52 · 決定 D-34 ②): D/R 様式の 「*」 の続きの段落 — 行の間隔の基準 = その ACL の行の間隔 (最頻値 · ovPitch) · v0.24 は 9pt 固定の 1.5 倍 (13.5pt) で 13.6pt の行を空き行と見て 段落が切れ、残った行が Description の 「ACLだけ」 になっていた · NACCS · 空き行の決まり (1.5 倍) は同じ
    v0.21 (2026-11-25 指示書 THOR_22 N11 · 形さん): CP-A04 · 「L/C の文言で直す」 · S/I 推薦の支払条件 = 42C の 「支払条件の部分だけ」 (payTerm — 前の 「… WILL BE PAID AT」 · 後ろの 「AGAINST THE PRESENTATION …」 を外す · 中は L/C の文字そのまま · DAYS DAYS も)
    v0.20 (2026-11-25 指示書 THOR_19 ①-1 · ①-4 · 形さん P1 · 리나이 Q4): CP-A04 = L/C 42C の原文どおり (表記差は 空白 · 大文字小文字だけ · BL ↔ B/L ↔ BILL OF LADING · 足した文 = 相違 · 理由 cx42Diff) ·
      B/L ドラフト送付先メール (AI で決まらない) = 規則の値と 「?」 以外 全部同じなら 一致 (mailWild)
@@ -961,9 +962,13 @@ const ACL = (()=>{
      ・つないだ段落は Description の比較から外す (2 回比べない) · 記号はあるのに段落がない / 同じ記号で中身の違う段落が 2 つ → その欄は 読取確認 (推測で埋めない) */
   const OV_KEYS = ['shipper','consignee','notify','alsoNotify','receipt','pol','pod','delivery','finalDest','vessel','marks'];
   /* 段落 — text (行は \n) · ys (ACL の各行の y · 無ければ 空の行 だけで切る) */
-  function ovParas(text, ys, stops){   // v0.22 (N28): stops = S/I の欄の始まりの行 (そこで段落を切る — 次の欄の文を続きにしない)
+  /* v0.25 (2026-12-10 指示書 R52 · 決定 D-34 ②): 文字の位置で読む D/R 様式 (行の間隔 11 ~ 16pt でばらばら) の 「普通の行の間隔」 = その ACL の行の間隔の最頻値 (0.1pt 単位 · 同じ数なら小さいほう)。
+     数えるのは いちばん狭い間隔の 1.5 倍より狭いものだけ (空き行の広い間隔が多い ACL でも 行の間隔を取る) · 空き行と見る間隔 = その 1.5 倍より広い (v0.24 と同じ)。
+     NACCS (9pt の決まった行) · その他 = v0.24 のまま min(9, …) (9pt の空き行 18pt が多い ACL でも 18pt = 空き行) */
+  function ovPitch(g){ const lo=Math.min(...g), c=new Map(); g.filter(d=>d<lo*1.5).forEach(d=>{ const k=Math.round(d*10); c.set(k,(c.get(k)||0)+1); }); let best=null, bn=0; [...c.keys()].sort((a,b)=>a-b).forEach(k=>{ if(c.get(k)>bn){ bn=c.get(k); best=k; } }); return best/10; }
+  function ovParas(text, ys, stops, fmt){   // v0.22 (N28): stops = S/I の欄の始まりの行 (そこで段落を切る — 次の欄の文を続きにしない) · v0.25: fmt = ACL の様式 ('DR' = 最頻値の行の間隔)
     const L=String(text==null?'':text).replace(/\r\n?/g,'\n').split('\n'), Y=Array.isArray(ys)&&ys.length===L.length?ys:null;
-    let pitch=null; if(Y){ const g=[]; for(let i=1;i<Y.length;i++){ const d=Y[i-1]-Y[i]; if(d>3) g.push(d); } pitch=g.length?Math.min(9,...g):null; }   // NACCS の行の間隔 = 9pt (Courier 7.7pt · 2026-11-20 実際の座標) — 空き行だけの段落でも 9 を基準に
+    let pitch=null; if(Y){ const g=[]; for(let i=1;i<Y.length;i++){ const d=Y[i-1]-Y[i]; if(d>3) g.push(d); } pitch=g.length?(fmt==='DR'?ovPitch(g):Math.min(9,...g)):null; }   // NACCS の行の間隔 = 9pt (Courier 7.7pt · 2026-11-20 実際の座標) — 空き行だけの段落でも 9 を基準に · v0.25 (R52): D/R = その ACL の行の間隔 (ovPitch · 13.6pt の行を空き行と見ていた)
     const paras=[]; let cur=null;
     L.forEach((t,i)=>{ if(stops&&stops.has(i)) cur=null; const blank=!t.trim()||(Y&&pitch&&i>0&&Y[i-1]-Y[i]>pitch*1.5), mm=t.match(/^\s*(\*[1-9](?![0-9])|\*{1,4}(?!\*))\s*(.*)$/);
       if(mm){ cur={m:mm[1], lines:[mm[2].trim()], idx:[i]}; paras.push(cur); return; }
@@ -983,8 +988,8 @@ const ACL = (()=>{
     return {text:s, joins, missing};
   }
   /* 欄の組 (texts = {key: 文}) と 段落のある Description → {texts (つないだ文), desc (段落を外した Description), info:{key:{joins,missing}}, paras, used} */
-  function overflowJoin(texts, desc, ys, stops){
-    const paras=ovParas(desc, ys, stops), used=new Set(), out={}, info={};
+  function overflowJoin(texts, desc, ys, stops, fmt){   // v0.25: fmt = ACL の様式 (ovParas)
+    const paras=ovParas(desc, ys, stops, fmt), used=new Set(), out={}, info={};
     Object.keys(texts||{}).forEach(k=>{ const r=ovJoinText(texts[k], paras, used); out[k]=r.text; if(r.joins.length||r.missing.length) info[k]={joins:r.joins, missing:r.missing}; });
     const drop=new Set(); used.forEach(p=>p.idx.forEach(i=>drop.add(i)));
     const dl=String(desc==null?'':desc).replace(/\r\n?/g,'\n').split('\n'), rest=dl.filter((_,i)=>!drop.has(i)).join('\n');
@@ -1219,7 +1224,7 @@ const ACL = (()=>{
     opts=opts||{};
     const ex0=expected(cp), F0=acl.fields, items=[], kinds={};
     /* v0.5 Step 1: ACL · S/I の続き記号をつないでから比べる (F · ex = つないだ後) */
-    const OA=overflowJoin(OV_KEYS.reduce((o,k)=>(F0[k]&&(o[k]=F0[k].text||''),o),{}), F0.description&&F0.description.text||'', F0.description&&F0.description.ys);
+    const OA=overflowJoin(OV_KEYS.reduce((o,k)=>(F0[k]&&(o[k]=F0[k].text||''),o),{}), F0.description&&F0.description.text||'', F0.description&&F0.description.ys, null, acl.format);   // v0.25 (R52): 様式 (D/R = その ACL の行の間隔)
     const F={}; Object.keys(F0).forEach(k=>{ F[k]=Object.assign({},F0[k]); if(k in OA.texts) F[k].text=OA.texts[k]; }); if(F.description) F.description.text=OA.desc;
     /* v0.15 (G9): 乙仲様式で 航海番号の欄がない (本船の欄に一緒) → 航海 = 空 として 本船の欄だけで比べる */
     const DR=acl.format==='DR', OTH=!!(acl.ai&&acl.ai.other)||DR;   /* v0.24 (R24F): D/R 様式 = 乙仲様式と同じ 「様式にない欄 = 対象外」 (AI なし) */ if(OTH&&F.voy&&F.voy.conf==='NA'&&F.vessel&&F.vessel.conf==='SURE') F.voy={text:'', conf:'SURE', page:null, ai:true, naJoin:true};
@@ -2403,7 +2408,7 @@ const ACL = (()=>{
     /* v0.8 */ CNTR_LINE, isCntrLine, cntrLineKeys, TENT_RE, TENT_NOTE, siTentative,
     /* v0.7 */ JP_RE, CNTR_INSTR, isCntrInstr, jpSplit, cntrListed, CNTR_OK, CNTR_NG,
     /* v0.6 */ DATE_MON, DATE_FORMS, findDates, NUM_LABELS, findNums, numRe, hasNum, canonMarks, lineItems, SRC, SRC_GROUP, SRC_FIELDS, CONTENT_KEYS, SEARCH_ONLY, descParts, siItems, itemIn, uncovered, similar, finalCheck, descCheck, finalView, finalHtml, tKey, anKey,
-    /* v0.5 */ ACL_SHAPES, ACL_TEMP_RE, aclScan, aclPick, CNTR_TYPES, typeKey, sameType, OV_KEYS, ovParas, ovJoinText, overflowJoin, ITEM_JA, itemName, viewOf, lineDiff, viewHtml,
+    /* v0.5 */ ACL_SHAPES, ACL_TEMP_RE, aclScan, aclPick, CNTR_TYPES, typeKey, sameType, OV_KEYS, ovParas, ovPitch, ovJoinText, overflowJoin, ITEM_JA, itemName, viewOf, lineDiff, viewHtml,
     /* v0.24 */ DR_LABELS, DR_KEY, drLabelKey, DR_SOFT, DR_FIELDS, DR_NA, DR_GOODS, DR_COLS, isDr, readDr, readAcl, TEXT_FORMATS, DR_JA, HS_MAIN, hsText, hsDigits, hsMainItem, HS_SEG, siHsOf, HS_SRC, hsFixOf,
     /* v0.4 */ aclName, BOOKING_W, podPlan, podExcludeRules, SCOPE_ORDER, WB_TYPES, diffSub, overflowMove, editDist, CAS_DISCHARGE, relPath, inSourceDirs, groupTargets, pageLines, pageText, phrases, layout, cellOf, classifyFormat, readNaccs,
     substituteBlText1, productNameMap, aggregateItems, pickBlSi, descBlock, polText, expected, compareText, charDiff, compareSets, compareOne, stripLocode,
@@ -2813,7 +2818,7 @@ function startPage(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'ACL 照合試験', version:'0.24', date:'2026-12-08',
+  sys:'D-00', name:'ACL 照合試験', version:'0.25', date:'2026-12-10',
   desc:'ACL (NACCS PDF) を座標で読み、COMPASS の S/I (sino 1) · ブッキング · コンテナ (セット) · 表示欄 (S/I ルールマスター) と 100% 照合 · 担当者メールの実績と突き合わせ (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/acl_bench.html',
