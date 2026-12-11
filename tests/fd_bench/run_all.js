@@ -36,8 +36,8 @@ const run=(o)=>FD.check(Object.assign({iv:IV, files:files(o), lc:LC(o&&o.lc), lc
 const it=(r,k)=>r.items.find(i=>i.key===k)||{};
 const W=i=>i.trial?i.would:i.status;
 
-sect('기본 (버전 0.5 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
-  eq(FD.VERSION,'0.5','fd-core VERSION'); eq((HTML.match(/version:'0\.5'/g)||[]).length,1,'LEENAI.init version 1곳');
+sect('기본 (버전 0.6 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
+  eq(FD.VERSION,'0.6','fd-core VERSION'); eq((HTML.match(/version:'0\.6'/g)||[]).length,1,'LEENAI.init version 1곳');
   /* v0.4 (THOR_34 · N66): 「_」 이름도 부품이 아님 */
   eq([IV+'_TO_BANK.pdf',IV+'_TO_BANK_REV.pdf',IV+'_FRT_MEMO.pdf',IV+'_ED_REV.pdf',IV+'_FD_REV.pdf',IV+'_FD_DATA.pdf'].map(n=>FD.fileTier(n,IV).tier),[0,0,0,0,0,1],'v0.4 「_」 이름 (TO_BANK · FRT_MEMO · ED_REV · FD_REV = 0 · FD_DATA = 1)');
   eq([FD.fileTier(IV+'_BL_DRAFT.pdf',IV),FD.fileTier(IV+'_ED_REV2.pdf',IV)],[FD.fileTier(IV+'_BL DRAFT.pdf',IV),FD.fileTier(IV+'_ED REV2.pdf',IV)],'v0.4 _BL_DRAFT · _ED_REV2 = 옛 이름 (띄어쓰기) 과 같은 판정');
@@ -182,6 +182,42 @@ sect('v0.5 (R66) 여러 쪽 P/L · 여러 품종 金額 · 품명 행 (가짜 �
   eq(W(it(run3(false),'fd:pl:qty')),'READ_CHECK','TOTAL 이 어느 쪽에도 없음 → 読取確認 그대로');
   const PL3=FD.readIvPl(FD.collect([{name:IV+'_.pdf', pages:[pg(1,ivLines()),pg(2,plA),pg(3,plB())]}],IV).docs.PL); eq([PL3.to,PL3.totals],['SAMPLE PORT, SAMPLELAND',[2,117,119.47,119.52]],'머리 칸 To = 1 쪽 (둘째 쪽 「To」 줄 무시) · TOTAL = 둘째 쪽');
   eq([W(it(run3(),'fd:pl:port')),W(it(run(),'fd:pl:port'))],['MATCH','MATCH'],'P/L 항구 = 1 쪽 머리 칸 (둘째 쪽 「To OTHER PORT」 무시) → 一致 · 1 쪽 P/L 과 같음');
+});
+sect('v0.6 (R67) 단가 = 모든 품명 행 · 띄어진 금액 붙여 읽기 (가짜 값만 · 試験 CP · 엄격해지는 쪽만)', ()=>{
+  let OLD=null; try{ OLD=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','f27f454:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
+  ok(!!OLD&&OLD.VERSION==='0.5','옛 판 v0.5 (git f27f454) 를 읽음');
+  const ctx1=(o)=>Object.assign({iv:IV, files:files(o), lc:LC(o&&o.lc), lcText:':43P: PARTIAL SHIPMENTS = ALLOWED\n:43T: TRANSHIPMENT = ALLOWED\n:48: PERIOD FOR PRE IN DAYS = 21', meta:{country:'SAMPLELAND', blDate:'2026-11-05'}, today:'2026-11-10'});
+  const same=(ctx)=>{ const a=OLD.check(JSON.parse(J(ctx))), b=FD.check(JSON.parse(J(ctx))); delete a.version; delete b.version; return J(a)===J(b); };
+  if(OLD) ok([undefined,{iv:{price:210}},{pl:{gross:119.0}},{iv:{grade:'WASTE PAPER SAMPLE ONP'}},{lc:{goods:[{grade:'WASTE PAPER SAMPLE OCC'},{grade:'WASTE PAPER SAMPLE ONP'}]}}].every(o=>same(ctx1(o))),'품명 1 행 · 띄어짐 없음 = v0.5 와 결과 같음 (5 가지)');
+  /* 2 품종 Invoice · L/C 단가 1 개 (USD205) */
+  const iv2=(o)=>{ o=o||{}; const L=ivLines(); const gi=L.findIndex(l=>/^WASTE PAPER SAMPLE OCC/.test(l));
+    L.splice(gi,2,'WASTE PAPER SAMPLE OCC 117 119.47 205 24,491.35', o.l2||'WASTE PAPER SAMPLE OCC 20 23.55 205 4,827.75', 'TOTAL 137 143.02 '+(o.tot||'29,319.10')); return L; };
+  const ctx2=(o)=>({iv:IV, files:[{name:IV+'_.pdf', modified:'2026-11-05T01:00:00Z', pages:[pg(1,iv2(o)),pg(2,plLines())]}], lc:LC(), lcText:'', meta:{country:'SAMPLELAND'}, today:'2026-11-10'});
+  const P=o=>it(FD.check(ctx2(o)),'fd:iv:price'), PO=o=>OLD?it(OLD.check(ctx2(o)),'fd:iv:price'):{};
+  const p1=P(); eq([W(p1),p1.trial],['MATCH',true],'품명 2 행 · 두 행 단가 = L/C 205 → 一致 (試験)');
+  const v2={l2:'WASTE PAPER SAMPLE OCC 20 23.55 230 5,416.50', tot:'29,907.85'}, p2=P(v2);
+  ok(W(p2)==='DIFF'&&/2 行目/.test(p2.detail)&&/230/.test(p2.detail),'2 행 단가 230 ≠ L/C 205 → 相違 (2 行目) · 일본어 이유',p2);
+  eq(W(PO(v2)),'MATCH','같은 서류 v0.5 = 一致 (한 행만 맞아도 지나감 = 고친 느슨함)');
+  const v3={l2:'WASTE PAPER SAMPLE OCC 23.55'}, p3=P(v3); ok(W(p3)==='READ_CHECK'&&/2 行目/.test(p3.detail),'2 행 단가 못 읽음 → 読取確認 (一致 아님)',p3);
+  const v4={l2:'WASTE PAPER SAMPLE OCC 20 23.55 210 4,945.50', tot:'29,436.85'}; ok(W(P(Object.assign({},v4)))==='DIFF','2 행 단가 210 → 相違');
+  /* 엄격해지는 쪽만: v0.5 가 一致 아님 → v0.6 도 一致 아님 */
+  const vs=[undefined,v2,v3,v4,{l2:'WASTE PAPER SAMPLE OCC 20 23.55 230 5,416.50'}];
+  if(OLD){ ok(vs.every(o=>W(PO(o))==='MATCH'||W(P(o))!=='MATCH'),'v0.5 一致 아님 → v0.6 一致 0 (단가)'); ok(vs.every(o=>{ const a=OLD.check(ctx2(o)), b=FD.check(ctx2(o)); return b.items.every(i=>{ const x=a.items.find(y=>y.key===i.key); return !x||W(x)==='MATCH'||W(i)!=='MATCH'; }); }),'2 품종 가짜 5 가지 · 모든 항목 v0.5 一致 아님 → 一致 0'); }
+  ok(W(it(FD.check(Object.assign(ctx2(),{lc:LC({goods:[{grade:'WASTE PAPER SAMPLE OCC'},{grade:'WASTE PAPER SAMPLE ONP'}]})})),'fd:iv:price'))==='INFO','L/C 단가 2 개 이상 = 参考 그대로');
+  /* 띄어진 금액 (글자층 「24 , 49 1 .35」 꼴 · 117 × … 아님: 수량 119.47 × 205 = 24,491.35) */
+  const ivS=(a,t)=>ivLines().map(l=>/^WASTE PAPER SAMPLE OCC/.test(l)?'WASTE PAPER SAMPLE OCC 117 119.47 205 '+a:/^TOTAL/.test(l)?'TOTAL 117 119.47 '+(t||a):l);
+  const ctxS=(a,t)=>Object.assign(ctx1(),{files:[{name:IV+'_.pdf', modified:'2026-11-05T01:00:00Z', pages:[pg(1,ivS(a,t)),pg(2,plLines()),pg(3,beneLines)]}, {name:IV+'_DRAFT.pdf', pages:[pg(1,blLines)]}]});
+  const rd=a=>FD.readIvPl(FD.collect(ctxS(a).files,IV).docs.IV,true);
+  const s1=rd('24 , 49 1 .35'); eq([s1.nums,s1.totals,!!s1.goodsLines[0].joined,!!s1.totalJoined],[[117,119.47,205,24491.35],[117,119.47,24491.35],true,true],'띄어진 금액 = 줄 수량 × 단가와 맞음 → 붙여 읽음 (품명 행 · TOTAL)');
+  const A1=it(FD.check(ctxS('24 , 49 1 .35')),'fd:iv:amount'); eq([W(A1),A1.actual],['MATCH','24491.35'],'띄어진 금액 맞음 → 一致');
+  if(OLD) ok(W(it(OLD.check(ctxS('24 , 49 1 .35')),'fd:iv:amount'))!=='MATCH','같은 서류 v0.5 = 一致 아님 (숫자가 쪼개져 읽힘)');
+  const s2=rd('24 , 49 1 .36'); eq([s2.nums.slice(-2),s2.totals.slice(-2),!!s2.goodsLines[0].joined],[[1,36],[1,36],false],'띄어진 금액이 수량 × 단가와 안 맞음 → 붙이지 않음');
+  if(OLD) ok(same(ctxS('24 , 49 1 .36')),'안 맞음 → v0.5 와 결과 같음 (그대로)');
+  eq(W(it(FD.check(ctxS('24 , 49 1 .36')),'fd:iv:amount')),W(it(OLD?OLD.check(ctxS('24 , 49 1 .36')):FD.check(ctxS('24 , 49 1 .36')),'fd:iv:amount')),'안 맞음 → fd:iv:amount v0.5 결과 그대로');
+  const s3=rd('24 , 49 1 .35').totals, s4=FD.readIvPl(FD.collect(ctxS('24,491.35','24 , 49 1 .30').files,IV).docs.IV,true); eq([s3.length,s4.totals.slice(-2),!!s4.totalJoined],[3,[1,30],false],'TOTAL 이 행 금액 합과 안 맞음 → TOTAL 붙이지 않음');
+  const s5=FD.readIvPl(FD.collect(ctxS('24491 .35').files,IV).docs.IV,true); eq([s5.nums.slice(-1),!!s5.goodsLines[0].joined],[[24491.35],true],'소수점 앞 공백 꼴도 같은 규칙');
+  const pS=FD.readIvPl(FD.collect([{name:IV+'_.pdf', pages:[pg(1,ivLines()),pg(2,plLines().map(l=>/^TOTAL/.test(l)?'TOTAL 1 Containers 117 119.47 11 9.47':l))]}],IV).docs.PL); eq(pS.totals,[1,117,119.47,11,9.47],'P/L 은 붙이지 않음 (Invoice 만)');
+  const hS=FD.readIvPl(FD.collect(ctxS('24 , 49 1 .35').files,IV).docs.IV,true); ok(hS.date==='2026-11-05'&&hS.lc.indexOf('TESTLC2699001')===0,'머리 칸 그대로',hS.date);
 });
 sect('가짜 데이터 (시험 파일에 실제 거래 값 0)', ()=>{
   const me=fs.readFileSync(__filename,'utf8'); ok(!/\b(LRS-\d{4}[A-Z]{1,3}\d|N[A-Z]{1,3}\d{4}-\d{2})\b/.test(me.replace(/NTST2699-01/g,'')),'실제 모양의 계약 · Invoice 번호 0');

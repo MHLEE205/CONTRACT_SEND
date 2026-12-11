@@ -57,6 +57,8 @@ const FD = (function(){
      ・チェックポイント: 1 項目 = master_checkpoint の 1 行 (engine_key fd:…) · 行が 有効 のときだけ判定に入る · 試験 = trial:true (判定に入れない)
        マスターを渡さない → 全部 試験 扱い (判定 0) · マスターにない項目 → 実行しない
      ・純粋関数 (通信 0) — 書類ツール (DOC_TOOL) がコミット + sha256 で固定して使う
+     v0.6 (2026-12-11 D-00 R67 · 決定 #20 · #52 · 試験の項目の 読み · 判定 だけ · 厳しくなる方だけ): 単価 (fd:iv:price) = 品名の行が 2 行以上なら 全部の行の単価が L/C の単価 (1 行でも違う = 相違 · 読めない行 = 読取確認 · v0.5 で一致でない結果は そのまま) ·
+       Invoice の 品名の行 · TOTAL 行の 金額の数が 文字の層で 空白で切れた形 (「40 , 82 4 .00」) = 後ろの数をつないだ候補のうち 正しい金額の形で その行の 数量 × 単価 (TOTAL = 行の金額の合計) と 0.01 まで合うものが 1 つだけのときだけ つなぐ (合わない · 2 つ以上 = v0.5 のまま) · P/L · 頭の欄 · 他の行 は つながない · 切れていない書類 = v0.5 と同じ
      v0.5 (2026-12-11 D-00 R66 · 決定 #20 · #52 · 試験の項目の 読み だけ): Invoice · P/L が 2 頁以上 = TOTAL 行 · 品名の行 を 全部の頁から (頭の欄 = 1 頁目だけ · 1 頁の書類 = v0.4 と同じ) ·
        品名の行が 2 行以上 (品種 2 つ以上) = 金額 は 行ごとに 「数量 × 単価 = 行の金額」 + 「行の金額の合計 = TOTAL の金額」 (単価を読めない行 = 読取確認) ·
        品名 (Invoice ↔ L/C 45A · P/L · C/O) = 品名の行 全部 (一致 → 表記差 / 相違 へ 厳しくなる方だけ) · 判定の基準 · 有効の判定 は v0.4 と同じ
@@ -65,7 +67,7 @@ const FD = (function(){
      v0.2 (2026-11-25 指示書 THOR_17 E-K3 · E-K4 · 形さん K3 · K4): 保険証券の表面を AI で読む (INS_AI — 保険の頁 1 〜 2 だけ · 2 回同じ値だけ) → 保険 10 行を コードで 一致 / 相違 (読めなければ 読取確認) ·
        保険の頁 = TO BANK AI 判別の INS · 保険のファイル (_1POL) · なければ TO BANK の縮小画像で 保険の頁を探す (insLocate) · 保存 _fd_ai/{sha256}.ins.json ·
        提出期限 = Invoice 別 の FD送付日 (PORTAL clearance_status.json shipping[IV].fd_date · ctx.fdSent) > 船積 + n 日 (有効期限まで) → 相違 · FD送付日 なし → 参考 (注意にしない) */
-  const VERSION = '0.5';
+  const VERSION = '0.6';
   const S = v => v==null?'':String(v);
   const U = t => S(t).normalize('NFKC').toUpperCase().replace(/\s+/g,' ').trim();
   const AN = t => U(t).replace(/[^A-Z0-9]/g,'');
@@ -164,7 +166,17 @@ const FD = (function(){
   /* Invoice · P/L (D-03 の様式) */
   const gradeOf = l => S(l).replace(/^\d+ /,'').replace(/\s+[A-Z]{4}\d{7}.*$/,'').replace(/(\s+[\d,]+(\.\d+)?)+(\s+(45GP|40HC|40GP|20GP|45R|40HQ))?$/,'').trim();
   const numsOf = l => (S(l).replace(/,/g,'').match(/\d+(?:\.\d+)?/g)||[]).map(Number);
-  function readIvPl(d){
+  /* v0.6 (R67): 文字の層で 金額の数が 空白で切れた行 (「40 , 82 4 .00」 · 数字の間 · 「,」 「.」 の前後に空白) — 行の後ろの 数の並びを 空白で切り 後ろから つないだ候補を作る ·
+     候補 = 正しい金額の形 (1,234.56 / 1234.56) · 前が 「,」 「.」 で終わらない (数の途中から始めない) · 候補の中に 「,」 「.」 の前後の空白がある (ふつうの 「数 数」 は つながない) ·
+     ok(値, 前の数たち) が true の候補が ちょうど 1 つ = その値で 数の並びを置きかえる (前の数たち + 値) · 0 / 2 つ以上 = null (v0.5 のまま) */
+  const SPLIT_RE=/\d\s+[,.]\s*\d|\d\s*[,.]\s+\d/;
+  function spacedFix(l, ok){
+    const t=S(l); if(!SPLIT_RE.test(t)) return null; const m=t.match(/\d[\d ,.]*$/); if(!m) return null; const tk=m[0].trim().split(/\s+/), hits=[];
+    for(let k=1;k<tk.length-1;k++){ if(!/^\d/.test(tk[k])||/[,.]$/.test(tk[k-1])||/^[,.]/.test(tk[k])||!SPLIT_RE.test(tk.slice(k).join(' '))) continue; const j=tk.slice(k).join(''); if(!/^(\d{1,3}(,\d{3})+|\d+)\.\d{2}$/.test(j)) continue;
+      const pre=tk.slice(0,k); if(!pre.every(x=>/^\d{1,3}(,\d{3})+(\.\d+)?$|^\d+(\.\d+)?$/.test(x))) continue; const head=pre.map(x=>+x.replace(/,/g,'')), v=+j.replace(/,/g,'');
+      if(ok(v, head)) hits.push(numsOf(t.slice(0,m.index)).concat(head,[v])); }
+    return hits.length===1?hits[0]:null; }
+  function readIvPl(d, inv){
     if(!d) return null; const L=d.pages[0].lines, T=d.U, o={};
     o.date=dateKey(lineAfter(L,/\bDATE\b/)); o.invoice=(T.match(/INVOICE NO\.?\s*:?\s*([A-Z]{1,4}\d{4}-\d{2})/)||[])[1]||'';
     o.vessel=lineAfter(L,/SHIPPED PER/).replace(/\s+(ETA|ON OR ABOUT).*$/,'');
@@ -183,6 +195,10 @@ const FD = (function(){
     o.nums=numsOf(o.goodsLine);
     /* v0.5 (R66): 品名の行 全部 = TOTAL 行より上 (Invoice = 品種ごと · P/L = コンテナごと · TOTAL の下 = 備考 · 品名の説明は数えない) · TOTAL なし = 1 行目だけ (v0.4 と同じ) */
     o.goodsLines=(tot?UA.slice(0,ti).filter(l=>GRE.test(l)):gi>=0?[UA[gi]]:[]).map(l=>({line:l, grade:gradeOf(l), nums:numsOf(l)}));
+    /* v0.6 (R67): Invoice だけ (inv) · 品名の行 = 後ろの数 = 前の数 (単価) × その前の数 (数量) のどれか (0.01 まで) · TOTAL 行 = 品名の行の 金額の合計 (0.01 まで) のときだけ つなぐ */
+    if(inv){ const lineOk=(v,h)=>{ if(h.length<2) return false; const p=h[h.length-1]; return h.slice(0,-1).some(x=>x>0&&Math.abs(Math.round(x*p*100)/100-v)<=0.01); };
+      o.goodsLines.forEach(g=>{ const f=spacedFix(g.line, lineOk); if(f){ g.nums=f; g.joined=true; if(g.line===o.goodsLine){ o.nums=f; } } });
+      if(tot&&o.goodsLines.length&&o.goodsLines.every(g=>g.nums.length>=4)){ const sum=Math.round(o.goodsLines.reduce((a,g)=>a+g.nums[g.nums.length-1],0)*100)/100, f=spacedFix(tot, v=>Math.abs(v-sum)<=0.01); if(f){ o.totals=f; o.totalJoined=true; } } }
     return o;
   }
   /* L/C の値 (lc_read/1 + L/C 本文 lcText) */
@@ -263,7 +279,13 @@ const FD = (function(){
       return linesStricter(R(best.st,c.lb.grades.join(' / '),c.iv.grade,best.st==='MATCH'?'':best.typo?'誤字の疑い: '+best.typo.join(' · '):'Invoice に ない語: '+best.miss.join(' · ')), c.iv.goodsLines, g=>{
         const js=c.lb.grades.map(gr=>wordJudge(gr,g.line)), b=js.find(j=>j.st==='MATCH')||js.find(j=>j.st==='NOTATION')||js[0]; return {st:b.st, d:b.typo?'誤字の疑い: '+b.typo.join(' · '):'L/C の品名に 合う語がない: '+b.miss.join(' · ')}; }); }},   /* v0.5 (R66) */
     {key:'fd:iv:price', g:'Invoice', ref:'CHECK-4', ja:'単価 = L/C 45A', fn:c=>{ const n=need(c,'IV','Invoice'); if(n) return n; if(c.lb.price==null) return R('INFO','','','L/C の単価が 1 つでない / 読めない — 比べない');
-      const all=(c.docs.IV.U.replace(/,/g,'').match(/\d+(?:\.\d+)?/g)||[]).map(Number), ok=c.iv.nums.some(x=>Math.abs(x-c.lb.price)<1e-6)||all.some(x=>Math.abs(x-c.lb.price)<1e-6);   /* 品名が 2 行に分かれると 数は別の行 */ return ok?R('MATCH',c.lb.price,c.lb.price,''):R('DIFF',c.lb.price,c.iv.nums.join(' '),'Invoice の品名の行に L/C の単価がない'); }},
+      const all=(c.docs.IV.U.replace(/,/g,'').match(/\d+(?:\.\d+)?/g)||[]).map(Number), ok=c.iv.nums.some(x=>Math.abs(x-c.lb.price)<1e-6)||all.some(x=>Math.abs(x-c.lb.price)<1e-6);   /* 品名が 2 行に分かれると 数は別の行 */ if(!ok) return R('DIFF',c.lb.price,c.iv.nums.join(' '),'Invoice の品名の行に L/C の単価がない');
+      const G=c.iv.goodsLines||[]; if(G.length>=2){   /* v0.6 (R67): 品名の行 2 行以上 = 全部の行の単価 (後ろから 2 番目の数) が L/C の単価 · 一致 の結果だけ 確かめ直す (厳しくなる方だけ) */
+        const noread=[], bad=[]; G.forEach((g,i)=>{ const n=g.nums; if(n.length<4){ noread.push(i+1); return; } const p=n[n.length-2]; if(Math.abs(p-c.lb.price)>=1e-6) bad.push({i:i+1, p}); });
+        const got=G.map(g=>g.nums.length>=4?g.nums[g.nums.length-2]:'?').join(' / ');
+        if(bad.length) return R('DIFF',c.lb.price,got,'品名の行 '+bad.map(b=>b.i).join(' · ')+' 行目の単価が L/C の単価と違う ('+bad.map(b=>b.i+' 行目 '+b.p).join(' · ')+')');
+        if(noread.length) return R('READ_CHECK',c.lb.price,got,'品名の行 '+noread.join(' · ')+' 行目の単価を読めない (品名の行 '+G.length+' 行)'); }
+      return R('MATCH',c.lb.price,c.lb.price,''); }},
     {key:'fd:iv:qty', g:'Invoice', ref:'CHECK-5', ja:'数量 ≤ L/C 45A (+ 過不足 · 分割可なら 超過だけ 相違)', fn:c=>{ const n=need(c,'IV','Invoice'); if(n) return n; const w=c.ivW; if(c.lb.qty==null||w==null) return R('INFO',c.lb.qty,w,'数量を読めない');
       const tol=c.lb.tol==null?0:c.lb.tol, hi=c.lb.qty*(1+tol/100); return w<=hi+1e-6?R('MATCH','≤ '+Math.round(hi*1000)/1000,w,'L/C '+c.lb.qty+' (±'+tol+'%)'):R('DIFF','≤ '+Math.round(hi*1000)/1000,w,'L/C の数量 (過不足込み) を超える'); }},
     {key:'fd:iv:amount', g:'Invoice', ref:'CHECK-6', ja:'金額 = 数量 × 単価 · ≤ L/C 金額 (過不足込み)', fn:c=>{ const n=need(c,'IV','Invoice'); if(n) return n; const t=c.iv.totals, amt=t.length?t[t.length-1]:null, w=c.ivW;
@@ -430,7 +452,7 @@ const FD = (function(){
   /* ── 実行 ── ctx = {iv, files, lc, lcText, meta:{country, pay, contract, blDate}, ai (TO BANK AI), toBank:{name, modified}, today, cp (cpPrepare の結果 · なし = 全部 試験), fixed:{engine_key: 値},
        v0.2: fdSent (FD送付日 'YYYY-MM-DD' · Invoice 別) · insAi (保険証券 AI の保存本 fd_ins_ai/1)} */
   function check(ctx){
-    const c0=ctx||{}, col=collect(c0.files, c0.iv), lb=lcBits(c0.lc, c0.lcText), docs=col.docs, iv=readIvPl(docs.IV), pl=readIvPl(docs.PL);
+    const c0=ctx||{}, col=collect(c0.files, c0.iv), lb=lcBits(c0.lc, c0.lcText), docs=col.docs, iv=readIvPl(docs.IV, true), pl=readIvPl(docs.PL);
     const insText=docs.INS&&/AMOUNT INSURED|INSURED AMOUNT|SUM INSURED|CLAIMS? (ARE )?PAYABLE AT/.test(docs.INS.U)?docs.INS.U:'';
     const ivW=iv?(iv.totals.length>=3?iv.totals[1]:iv.totals.length===2?iv.totals[0]:null):null;
     const c={iv, pl, docs, lb, lc:c0.lc||null, ivW, allPages:col.pages, country:U((c0.meta||{}).country), blDate:(c0.meta||{}).blDate||'', toBank:c0.toBank||null, today:c0.today||'', fdSent:c0.fdSent||'', insAI:insMerge(c0.insAi), ai:c0.ai||null, tb:tbTally(c0.ai), req47:req47(c0.lc, lb, c0.meta), insText};
@@ -640,7 +662,7 @@ function render(res){
 function startPage(){ $('fbMain').style.display=''; $('fbRun').onclick=runOne; const dot=LEENAI.auth.status; logLine('接続: Dataverse '+dot.dataverse+' / Graph '+dot.graph); }
 window.FBAPP = {runOne, render, loadAcl};
 LEENAI.init({
-  sys:'D-00', name:'FD 確認試験', version:'0.5', date:'2026-12-11',
+  sys:'D-00', name:'FD 確認試験', version:'0.6', date:'2026-12-11',
   desc:'FD の部品 PDF (文字) を L/C 保管所の要件と照合 · TO BANK は AI の頁判別の保存結果 (枚数 · 原本/写し · 署名) · 新しい確認は全部 試験 (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/fd_bench.html',
