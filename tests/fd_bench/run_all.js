@@ -36,8 +36,8 @@ const run=(o)=>FD.check(Object.assign({iv:IV, files:files(o), lc:LC(o&&o.lc), lc
 const it=(r,k)=>r.items.find(i=>i.key===k)||{};
 const W=i=>i.trial?i.would:i.status;
 
-sect('기본 (버전 0.6 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
-  eq(FD.VERSION,'0.6','fd-core VERSION'); eq((HTML.match(/version:'0\.6'/g)||[]).length,1,'LEENAI.init version 1곳');
+sect('기본 (버전 0.7 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
+  eq(FD.VERSION,'0.7','fd-core VERSION'); eq((HTML.match(/version:'0\.7'/g)||[]).length,1,'LEENAI.init version 1곳');
   /* v0.4 (THOR_34 · N66): 「_」 이름도 부품이 아님 */
   eq([IV+'_TO_BANK.pdf',IV+'_TO_BANK_REV.pdf',IV+'_FRT_MEMO.pdf',IV+'_ED_REV.pdf',IV+'_FD_REV.pdf',IV+'_FD_DATA.pdf'].map(n=>FD.fileTier(n,IV).tier),[0,0,0,0,0,1],'v0.4 「_」 이름 (TO_BANK · FRT_MEMO · ED_REV · FD_REV = 0 · FD_DATA = 1)');
   eq([FD.fileTier(IV+'_BL_DRAFT.pdf',IV),FD.fileTier(IV+'_ED_REV2.pdf',IV)],[FD.fileTier(IV+'_BL DRAFT.pdf',IV),FD.fileTier(IV+'_ED REV2.pdf',IV)],'v0.4 _BL_DRAFT · _ED_REV2 = 옛 이름 (띄어쓰기) 과 같은 판정');
@@ -218,6 +218,29 @@ sect('v0.6 (R67) 단가 = 모든 품명 행 · 띄어진 금액 붙여 읽기 (�
   const s5=FD.readIvPl(FD.collect(ctxS('24491 .35').files,IV).docs.IV,true); eq([s5.nums.slice(-1),!!s5.goodsLines[0].joined],[[24491.35],true],'소수점 앞 공백 꼴도 같은 규칙');
   const pS=FD.readIvPl(FD.collect([{name:IV+'_.pdf', pages:[pg(1,ivLines()),pg(2,plLines().map(l=>/^TOTAL/.test(l)?'TOTAL 1 Containers 117 119.47 11 9.47':l))]}],IV).docs.PL); eq(pS.totals,[1,117,119.47,11,9.47],'P/L 은 붙이지 않음 (Invoice 만)');
   const hS=FD.readIvPl(FD.collect(ctxS('24 , 49 1 .35').files,IV).docs.IV,true); ok(hS.date==='2026-11-05'&&hS.lc.indexOf('TESTLC2699001')===0,'머리 칸 그대로',hS.date);
+});
+sect('v0.7 (R69 · D-44 ① (다)) 품명 = 금액으로 붙인 줄 (joined) 만 뒤 숫자 뗌 · 무게 · Bales · 수량 · P/L 그대로 (가짜 값만 · 試験 CP)', ()=>{
+  let O6=null; try{ O6=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','8d5de92:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
+  ok(!!O6&&O6.VERSION==='0.6','옛 판 v0.6 (git 8d5de92) 를 읽음');
+  const ivS=(g,a)=>ivLines().map(l=>/^WASTE PAPER SAMPLE OCC/.test(l)?g+' 117 119.47 205 '+a:/^TOTAL/.test(l)?'TOTAL 117 119.47 '+a:l);
+  const plS=g=>plLines().map(l=>/^1 WASTE PAPER SAMPLE OCC/.test(l)?'1 '+g+' TSTU2699001 SEAL2699 117 119.47 119.47 45GP':l);
+  const ctxS=(g,a)=>({iv:IV, files:[{name:IV+'_.pdf', modified:'2026-11-05T01:00:00Z', pages:[pg(1,ivS(g,a)),pg(2,plS(g)),pg(3,beneLines)]}, {name:IV+'_DRAFT.pdf', pages:[pg(1,blLines)]}], lc:LC(), lcText:':43P: PARTIAL SHIPMENTS = ALLOWED\n:43T: TRANSHIPMENT = ALLOWED\n:48: PERIOD FOR PRE IN DAYS = 21', meta:{country:'SAMPLELAND', blDate:'2026-11-05'}, today:'2026-11-10'});
+  const rd=(F,g,a)=>F.readIvPl(F.collect(ctxS(g,a).files,IV).docs.IV,true);
+  const G='WASTE PAPER , SAMPLE OCC';   /* 글자층의 「WASTE PAPER , …」 꼴 (실제 꼴 · 가짜 품명) */
+  const n7=rd(FD,G,'24 , 49 1 .35'); eq([n7.grade,n7.goodsLines[0].grade,!!n7.goodsLines[0].joined],[G,G,true],'붙인 줄 → 품명 = 뒤 숫자 앞만');
+  if(O6){ const n6=rd(O6,G,'24 , 49 1 .35'); ok(n6.grade!==G&&/\d/.test(n6.grade),'같은 서류 v0.6 = 품명에 숫자가 남음 (고친 증상 재현)',n6.grade);
+    eq([n7.nums,n7.totals],[n6.nums,n6.totals],'붙인 줄의 숫자 · TOTAL = v0.6 그대로'); }
+  const m7=rd(FD,G,'24 , 49 1 .36'); eq([!!m7.goodsLines[0].joined],[false],'안 맞는 띄어진 금액 → 붙이지 않음');
+  if(O6) eq([m7.grade,m7.goodsLines[0].grade],[rd(O6,G,'24 , 49 1 .36').grade,rd(O6,G,'24 , 49 1 .36').goodsLines[0].grade],'붙이지 않은 줄 → 품명 v0.6 그대로 (떼지 않음)');
+  if(O6) ok(['24,491.35','24491.35'].every(a=>J(rd(FD,'WASTE PAPER SAMPLE OCC',a))===J(rd(O6,'WASTE PAPER SAMPLE OCC',a))),'띄어짐 없는 줄 → 읽기 결과 v0.6 와 바이트 같음');
+  const pl7=FD.readIvPl(FD.collect(ctxS(G,'24 , 49 1 .35').files,IV).docs.PL), pl6=O6?O6.readIvPl(O6.collect(ctxS(G,'24 , 49 1 .35').files,IV).docs.PL):pl7; eq(J(pl7),J(pl6),'P/L 읽기 = v0.6 그대로');
+  if(O6){ const a=O6.check(ctxS(G,'24 , 49 1 .35')), b=FD.check(ctxS(G,'24 , 49 1 .35')), GK=['fd:iv:goods','fd:pl:goods','fd:co:goods'];
+    ok(b.items.filter(i=>GK.indexOf(i.key)<0).every(i=>{ const x=a.items.find(y=>y.key===i.key); return x&&W(x)===W(i)&&String(x.expected)===String(i.expected)&&String(x.actual)===String(i.actual)&&x.detail===i.detail; }),'품명 밖 항목 (무게 · Bales · 수량 · 금액 · 단가) = v0.6 와 같음');
+    eq(a.verdict,b.verdict,'전체 판정 같음 (試験 줄만)');
+    const pg7=it(b,'fd:pl:goods'), pg6=it(a,'fd:pl:goods'); ok(pg7.trial&&W(pg7)==='MATCH'&&W(pg6)!=='MATCH','P/L 품명 거짓 相違 → 一致 (試験 · 실제 꼴 재현)',[W(pg6),W(pg7)]);
+    ok([undefined,{iv:{price:210}},{pl:{gross:119.0}},{iv:{grade:'WASTE PAPER SAMPLE ONP'}},{lc:{goods:[{grade:'WASTE PAPER SAMPLE OCC'},{grade:'WASTE PAPER SAMPLE ONP'}]}}].every(o=>{ const c=Object.assign({iv:IV, files:files(o), lc:LC(o&&o.lc), lcText:'', meta:{country:'SAMPLELAND'}, today:'2026-11-10'}); const x=O6.check(JSON.parse(J(c))), y=FD.check(JSON.parse(J(c))); delete x.version; delete y.version; return J(x)===J(y); }),'띄어짐 없는 서류 5 가지 = v0.6 와 결과 같음'); }
+  /* 품명이 다르면 (붙인 줄이라도) 그대로 相違 — 느슨해짐 0 */
+  if(O6){ const c=ctxS('WASTE PAPER , SAMPLE ONP','24 , 49 1 .35'), b=FD.check(c); ok(W(it(b,'fd:iv:goods'))!=='MATCH','붙인 줄이라도 L/C 와 다른 품명 = 一致 아님'); }
 });
 sect('가짜 데이터 (시험 파일에 실제 거래 값 0)', ()=>{
   const me=fs.readFileSync(__filename,'utf8'); ok(!/\b(LRS-\d{4}[A-Z]{1,3}\d|N[A-Z]{1,3}\d{4}-\d{2})\b/.test(me.replace(/NTST2699-01/g,'')),'실제 모양의 계약 · Invoice 번호 0');

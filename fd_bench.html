@@ -57,6 +57,7 @@ const FD = (function(){
      ・チェックポイント: 1 項目 = master_checkpoint の 1 行 (engine_key fd:…) · 行が 有効 のときだけ判定に入る · 試験 = trial:true (判定に入れない)
        マスターを渡さない → 全部 試験 扱い (判定 0) · マスターにない項目 → 実行しない
      ・純粋関数 (通信 0) — 書類ツール (DOC_TOOL) がコミット + sha256 で固定して使う
+     v0.7 (2026-12-14 D-00 R69 · 決定 #58 D-44 ① · 試験の項目の 読み だけ): 品名 = v0.6 が 金額で確かめて つないだ Invoice の品名の行 (joined) だけ 後ろの数の並び (「… 205 24 , 49 1 .35」 の形) を落として読む · つながない行 · 重さ · Bales · 数量 · P/L = v0.6 と同じ
      v0.6 (2026-12-11 D-00 R67 · 決定 #20 · #52 · 試験の項目の 読み · 判定 だけ · 厳しくなる方だけ): 単価 (fd:iv:price) = 品名の行が 2 行以上なら 全部の行の単価が L/C の単価 (1 行でも違う = 相違 · 読めない行 = 読取確認 · v0.5 で一致でない結果は そのまま) ·
        Invoice の 品名の行 · TOTAL 行の 金額の数が 文字の層で 空白で切れた形 (「40 , 82 4 .00」) = 後ろの数をつないだ候補のうち 正しい金額の形で その行の 数量 × 単価 (TOTAL = 行の金額の合計) と 0.01 まで合うものが 1 つだけのときだけ つなぐ (合わない · 2 つ以上 = v0.5 のまま) · P/L · 頭の欄 · 他の行 は つながない · 切れていない書類 = v0.5 と同じ
      v0.5 (2026-12-11 D-00 R66 · 決定 #20 · #52 · 試験の項目の 読み だけ): Invoice · P/L が 2 頁以上 = TOTAL 行 · 品名の行 を 全部の頁から (頭の欄 = 1 頁目だけ · 1 頁の書類 = v0.4 と同じ) ·
@@ -67,7 +68,7 @@ const FD = (function(){
      v0.2 (2026-11-25 指示書 THOR_17 E-K3 · E-K4 · 形さん K3 · K4): 保険証券の表面を AI で読む (INS_AI — 保険の頁 1 〜 2 だけ · 2 回同じ値だけ) → 保険 10 行を コードで 一致 / 相違 (読めなければ 読取確認) ·
        保険の頁 = TO BANK AI 判別の INS · 保険のファイル (_1POL) · なければ TO BANK の縮小画像で 保険の頁を探す (insLocate) · 保存 _fd_ai/{sha256}.ins.json ·
        提出期限 = Invoice 別 の FD送付日 (PORTAL clearance_status.json shipping[IV].fd_date · ctx.fdSent) > 船積 + n 日 (有効期限まで) → 相違 · FD送付日 なし → 参考 (注意にしない) */
-  const VERSION = '0.6';
+  const VERSION = '0.7';
   const S = v => v==null?'':String(v);
   const U = t => S(t).normalize('NFKC').toUpperCase().replace(/\s+/g,' ').trim();
   const AN = t => U(t).replace(/[^A-Z0-9]/g,'');
@@ -197,7 +198,7 @@ const FD = (function(){
     o.goodsLines=(tot?UA.slice(0,ti).filter(l=>GRE.test(l)):gi>=0?[UA[gi]]:[]).map(l=>({line:l, grade:gradeOf(l), nums:numsOf(l)}));
     /* v0.6 (R67): Invoice だけ (inv) · 品名の行 = 後ろの数 = 前の数 (単価) × その前の数 (数量) のどれか (0.01 まで) · TOTAL 行 = 品名の行の 金額の合計 (0.01 まで) のときだけ つなぐ */
     if(inv){ const lineOk=(v,h)=>{ if(h.length<2) return false; const p=h[h.length-1]; return h.slice(0,-1).some(x=>x>0&&Math.abs(Math.round(x*p*100)/100-v)<=0.01); };
-      o.goodsLines.forEach(g=>{ const f=spacedFix(g.line, lineOk); if(f){ g.nums=f; g.joined=true; if(g.line===o.goodsLine){ o.nums=f; } } });
+      o.goodsLines.forEach(g=>{ const f=spacedFix(g.line, lineOk); if(f){ g.nums=f; g.joined=true; g.grade=gradeOf(g.line.slice(0,g.line.match(/\d[\d ,.]*$/).index)+' '+f.join(' ')); if(g.line===o.goodsLine){ o.nums=f; o.grade=g.grade; } } });   /* v0.7 (R69 · D-44 ①): つないだ行 = 品名 = 後ろの数の並びの前だけ (つながない行 = v0.6 のまま) */
       if(tot&&o.goodsLines.length&&o.goodsLines.every(g=>g.nums.length>=4)){ const sum=Math.round(o.goodsLines.reduce((a,g)=>a+g.nums[g.nums.length-1],0)*100)/100, f=spacedFix(tot, v=>Math.abs(v-sum)<=0.01); if(f){ o.totals=f; o.totalJoined=true; } } }
     return o;
   }
@@ -662,7 +663,7 @@ function render(res){
 function startPage(){ $('fbMain').style.display=''; $('fbRun').onclick=runOne; const dot=LEENAI.auth.status; logLine('接続: Dataverse '+dot.dataverse+' / Graph '+dot.graph); }
 window.FBAPP = {runOne, render, loadAcl};
 LEENAI.init({
-  sys:'D-00', name:'FD 確認試験', version:'0.6', date:'2026-12-11',
+  sys:'D-00', name:'FD 確認試験', version:'0.7', date:'2026-12-14',
   desc:'FD の部品 PDF (文字) を L/C 保管所の要件と照合 · TO BANK は AI の頁判別の保存結果 (枚数 · 原本/写し · 署名) · 新しい確認は全部 試験 (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/fd_bench.html',

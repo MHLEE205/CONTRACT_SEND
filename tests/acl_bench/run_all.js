@@ -65,7 +65,10 @@ node('v0.24 (지시서 R24F · REQ-12 HS Code(Main) ↔ S/I HS 앞 6 자리 · R
 node('v0.25 (지시서 R52 · 결정 D-34 ② D/R 의 「**」 단락 줄 간격 = 그 ACL 의 줄 간격 (최빈값 ovPitch) · 13.6pt 이어짐 · 진짜 다음 단락 18pt · 26.4pt 끊김 · NACCS = v0.24 바이트 같음)','v25.js',[html],/v25 pass \d+ fail \d+/);
 node('v0.27 (지시서 R55 · 결정 #55 D-32 品名 欄 NET ↔ COMPASS N/W 합 (반올림 차이도 ✗) · ACL 안 NET > GROSS ✗ · GROSS 못 읽음 = 読取確認 · NET 글자 없음 = 줄 없음 (v0.26 과 같음))','v27.js',[html],/v27 pass \d+ fail \d+/);
 node('v0.26 (지시서 R54 · 결정 D-35 ① 컨테이너 표의 행 시작 = 컨테이너 칸만 · 하이픈 없는 씰 = 씰 · notCntr 가 COMPASS 씰 번호도 · readDr 도 같음 · 보통 ACL = v0.25 바이트 같음)','v26.js',[html],/v26 pass \d+ fail \d+/);
-node('v0.28 (지시서 R57 · 규칙 6 주석 안의 실제 씰 번호 → 꼴 글자 · 옛 판 v0.27 과 주석 뺀 엔진 같음 · 판정 바뀜 0)','v28.js',[html],/v28 pass \d+ fail \d+/);
+{ let v28=null; try{ v28=cp.execFileSync('git',['show','a09478d:acl_bench.html'],{cwd:__dirname,encoding:'utf8',maxBuffer:1<<26}); }catch(e){}   /* v0.29 (R69): v0.28 의 시험 = v0.28 판 (git a09478d) 으로 */
+  const f28=v28?path.join(require('os').tmpdir(),'acl_v0_28_'+process.pid+'.html'):html; if(v28) fs.writeFileSync(f28,v28);
+  node('v0.28 (지시서 R57 · 규칙 6 주석 안의 실제 씰 번호 → 꼴 글자 · 옛 판 v0.27 과 주석 뺀 엔진 같음 · 판정 바뀜 0)','v28.js',[f28],/v28 pass \d+ fail \d+/); }
+node('v0.29 (지시서 R69 · 결정 #58 D-39 ① · 규칙 6 주석 안의 실제 Invoice 번호 → 가짜 꼴 · 옛 판 v0.28 과 주석 뺀 엔진 같음 · 판정 바뀜 0)','v29.js',[html],/v29 pass \d+ fail \d+/);
 node('금지 목록 해시 (지시서 R60 · 결정 #57 ④ 실제 값 금지 목록 = sha16 해시 92 · 옛 목록 (git a09478d) 의 값을 모두 잡음 · 가짜 꼴 통과 · 값 출력 0)','real_hash.js',[],/realhash pass \d+ fail \d+/);
 node('lc_read 1.1 (C1 「Amend 칸만 교체」 amend / fill / keep · 46A 삭제 · 訂正前 버림 · 파생 칸 · since · C3 UNCHANGED のみ · Amend 없는 판독 = e18253a)','lc_merge.js',[],/lcmerge pass \d+ fail \d+/);
 node('lc_read 1.3 (R32W2 — 合わせ直しで 直した欄に付いたもの (要件の行 expect · quote · 条項) も一緒 · .md = renderMd + reqMd まるごと · remergeCheck 古い値が残れば書かない) / 1.2 (R32 — Amend が 元のタグ :31D: · :46A: · :47A: (REPLACE · ADD) も対象 · :31E: は今と同じ · UNCHANGED = 変えない · 31D · 44C = Amend 原文の日付 · 反映できない欄 amend_unapplied · remergeRecord (AI 0) · Amend なし = 変化 0)','lc_read12.js',[],/lcread12 pass \d+ fail \d+/);

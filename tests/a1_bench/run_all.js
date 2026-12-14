@@ -35,11 +35,11 @@ node('legacy_v03_v05_pdf.js',[html],'② legacy PDF 0 복원 · NET/SET (합성 
 node('legacy_v03_v05_e2e.js',[html,'pilot'],'③ legacy 통합 v0.3~v0.5 — 파일럿 R1+R2');
 node('legacy_v03_v05_e2e.js',[html,'full'],'③ legacy 통합 v0.3~v0.5 — 전체 실행');
 // v0.8 Step 3: 공개 레포 시험 파일에 실제 NPWP 없음 (리나이 지시서 v0.7 의 예 번호)
-{ const bad=['00100056'+'68092000','00110942'+'16092000'], hits=fs.readdirSync(here).filter(f=>/\.(js|md|json)$/.test(f)).filter(f=>{ const t=fs.readFileSync(path.join(here,f),'utf8'); return bad.some(b=>t.indexOf(b)>=0); });
+{ const RH=require('../acl_bench/real_hash.js'), bad=[[16,3703,"585299f64f539a3f"],[16,3313,"74d8a7fcf75f76a1"]], hits=fs.readdirSync(here).filter(f=>/\.(js|md|json)$/.test(f)).filter(f=>RH.scanWith(fs.readFileSync(path.join(here,f),'utf8'),bad).length);   /* R69 (決定 #58 D-39 ②): 목록 = 해시만 (값은 git 8d5de92 에만) */
   assert('① tests/ 에 실제 NPWP 0건',!hits.length,hits);
   // legacy 이관 때 바꾼 실제 값 (나눠 적어 이 파일 자신은 걸리지 않게) — 0건이어야 함
-  const real=['35008'+'13231','ILC26'+'03819','ILC91626'+'00063','SOP2026'+'0305','IP-PO00000'+'22020','MY X'+'UAN','PHU M'+'Y WARD','SAIGON P'+'APER','C.A'+'.S.','SINGB'+'URI','PHOKR'+'UAM','CHAROE'+'NRAT','PHAHOLY'+'OTHIN','OSO'+'NG','ASPEX K'+'UMBONG','OLS'+'@SAIGON'];
-  const hit2=fs.readdirSync(here).filter(f=>/\.(js|md|json)$/.test(f)&&f!=='package-lock.json').filter(f=>{ const t=fs.readFileSync(path.join(here,f),'utf8'); return real.some(b=>t.indexOf(b)>=0); }).map(f=>f+': '+real.filter(b=>fs.readFileSync(path.join(here,f),'utf8').indexOf(b)>=0).join(','));
+  const real=[[10,269,"9832718ead136ba7"],[10,3123,"25f4746195a5f2f6"],[13,1223,"1222dec57619b0d5"],[11,2450,"4226b56946c57585"],[15,3755,"b601f0280e392c4e"],[7,132,"ea414025e23337ff"],[11,4070,"f97ed8006fb3062a"],[12,3318,"6697098d821b3ab3"],[6,61,"cadf421d26dbae97"],[8,3175,"156cd872b32a3c6b"],[8,3831,"cfd0e66c25f14f02"],[10,314,"b21caee6c5e01092"],[12,3156,"25bb534dda4773cf"],[5,1886,"7d0bc30e93a323b8"],[13,1768,"e2795a59e99ab0c1"],[10,3035,"c6599226495b165f"]];   /* R69: [길이, 12 bit, sha16] */
+  const hit2=fs.readdirSync(here).filter(f=>/\.(js|md|json)$/.test(f)&&f!=='package-lock.json').map(f=>[f,RH.scanWith(fs.readFileSync(path.join(here,f),'utf8'),real)]).filter(x=>x[1].length).map(x=>x[0]+': '+x[1].length+' (sha16 '+x[1].join(' ')+')');
   assert('① tests/ 에 legacy 이관 전 실제 값 0건 ('+real.length+'종)',!hit2.length,hit2); }
 // ③ 통합 — マスター草案 화면 · 저장 확인 상자
 if(node('harness.js',[html,'integ',path.join(out,'integ.json')],'③ 하네스 integ')){
