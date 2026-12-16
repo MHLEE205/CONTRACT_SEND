@@ -319,11 +319,14 @@ sect('v0.10 (R96I1 · M-10 · M-13) 다시 낸 보험증 _IP.pdf · 보험 파�
   let O9=null; try{ O9=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','ff7b210:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
   ok(!!O9&&O9.VERSION==='0.9','옛 판 v0.9 (git ff7b210) 를 읽음');
   /* ① _IP.pdf 인식 */
-  eq(FD.insPick([{name:'NTST2699-01_IP.pdf'}],null,'TB.pdf'),{by:'POL',file:'NTST2699-01_IP.pdf',pages:[1,2]},'_IP.pdf = 보험 파일 (POL 길)');
-  eq(FD.insPick([{name:'NTST2699-01_1IP.pdf'}],null,'TB.pdf').file,'NTST2699-01_1IP.pdf','_1IP.pdf 도');
+  eq(FD.insPick([{name:'NTST2699-01_IP.pdf'}],null,'TB.pdf',{ip:true}),{by:'POL',file:'NTST2699-01_IP.pdf',pages:[1,2]},'_IP.pdf = 보험 파일 (opt.ip · POL 길)');
+  eq(FD.insPick([{name:'NTST2699-01_1IP.pdf'}],null,'TB.pdf',{ip:true}).file,'NTST2699-01_1IP.pdf','_1IP.pdf 도');
+  eq(FD.insPick([{name:'NTST2699-01_IP.pdf'}],null,'TB.pdf').by,'LOCATE','insPick 1 개 (opt.ip 없음 = 書類ツール) = v0.9 그대로 (TO BANK 을 계속 읽음 · 느슨해짐 0)');
+  if(O9){ const FL=[[{name:'X_1POL.pdf'}],[{name:'X_IP.pdf'},{name:'X_1POL.pdf'}],[{name:'X_IP.pdf'}],[{name:'X_INSURANCE.pdf'}],[]];
+    ok(FL.every(f=>[false,true].every(np=>J(FD.insPick(f,null,'TB.pdf',{noPol:np}))===J(O9.insPick(f,null,'TB.pdf',{noPol:np})))),'insPick (opt.ip 없음) = v0.9 와 바이트 같음 (5 꼴 × noPol)'); }
   if(O9) eq(O9.insPick([{name:'NTST2699-01_IP.pdf'}],null,'TB.pdf').by,'LOCATE','v0.9 = _IP.pdf 를 못 봄 (TO BANK 로 감 · 고친 증상 재현)');
-  eq(FD.insPick([{name:'NTST2699-01_TO BANK_IP.pdf'}],null,'TB.pdf').by,'LOCATE','TO BANK 이름 = 그대로 제외');
-  eq(['NTST2699-01_SHIP.pdf','NTST2699-01_ZIP.pdf','NTST2699-01_IP.xlsx','NTST2699-01_IV_PL.pdf'].map(n=>FD.insPick([{name:n}],null,'TB.pdf').by),['LOCATE','LOCATE','LOCATE','LOCATE'],'_SHIP · _ZIP · xlsx · _IV_PL = 보험 파일 아님');
+  eq(FD.insPick([{name:'NTST2699-01_TO BANK_IP.pdf'}],null,'TB.pdf',{ip:true}).by,'LOCATE','TO BANK 이름 = 그대로 제외');
+  eq(['NTST2699-01_SHIP.pdf','NTST2699-01_ZIP.pdf','NTST2699-01_IP.xlsx','NTST2699-01_IV_PL.pdf'].map(n=>FD.insPick([{name:n}],null,'TB.pdf',{ip:true}).by),['LOCATE','LOCATE','LOCATE','LOCATE'],'_SHIP · _ZIP · xlsx · _IV_PL = 보험 파일 아님');
   const tbAi={pages:[{page:14, r1:{doc_type:'INS'}, r2:{doc_type:'INS'}}]};
   eq(FD.insPicks([{name:'NTST2699-01_IP.pdf'}],tbAi,'TB.pdf'),[{by:'POL',file:'NTST2699-01_IP.pdf',pages:[1,2]},{by:'TB_AI',file:'TB.pdf',pages:[14]}],'insPicks = 보험 파일 + TO BANK 保険 頁 둘 다');
   eq(FD.insPicks([],tbAi,'TB.pdf'),[{by:'TB_AI',file:'TB.pdf',pages:[14]}],'보험 파일 없음 = TO BANK 하나');

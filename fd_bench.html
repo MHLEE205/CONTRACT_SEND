@@ -57,7 +57,7 @@ const FD = (function(){
      ・チェックポイント: 1 項目 = master_checkpoint の 1 行 (engine_key fd:…) · 行が 有効 のときだけ判定に入る · 試験 = trial:true (判定に入れない)
        マスターを渡さない → 全部 試験 扱い (判定 0) · マスターにない項目 → 実行しない
      ・純粋関数 (通信 0) — 書類ツール (DOC_TOOL) がコミット + sha256 で固定して使う
-     v0.10 (2026-12-16 D-00 R96I1 · 決定 #104 · ミツナリ M-10 · M-13 · #20 · #52): ① 保険のファイル = 「{IV}_IP.pdf」 (出し直した保険証 · _1IP も) も (INS_FILE) · TO BANK は今まで通り除く ·
+     v0.10 (2026-12-16 D-00 R96I1 · 決定 #104 · ミツナリ M-10 · M-13 · #20 · #52): ① 保険のファイル = 「{IV}_IP.pdf」 (出し直した保険証 · _1IP も) も (INS_FILE · insPicks / insPick の opt.ip のときだけ · insPick 1 つ = v0.9 と同じ = 書類ツールは TO BANK の頁を読み続ける) · TO BANK は今まで通り除く ·
        ② 保険のファイルと TO BANK の保険の頁が両方あれば 文言 (fd:ins:wording) は 両方を判定し 悪い方 (相違 > 読取確認 > 一致) · 根拠にどのファイルか (insPicks · ctx.insAis · insWording o.insAis) — 1 つだけ = v0.9 と同じ ·
        ③ ICC の版 = 同じ年の別の書き方 (L/C 「(ICC 2009)」 ↔ 保険証 「1/1/09」) = 表記差 → 相違 「ICC の版の書き方が L/C と違う」 (書類ツール FD チェック ✗ と同じ) · そのほか = v0.9 とバイト同じ
      v0.9 (2026-12-16 D-00 R96I · 決定 #94 D-80 (ア) · #74 · #76 · #20 · #52 · misses M-001 · 試験の項目を 1 つ足す): 保険証の 「文言」 (fd:ins:wording) — L/C 46A の保険の項目 (書類ツール v0.49.6.43 insLc46 と同じ境) から 保険証が字のまま見せる文言 (insWordTargets: ① ICC の版の表記 「(ICC 2009)」 「1/1/09」 … ② 「CLAIM(S) (ARE) PAYABLE AT|IN …」 の 書き方の指示 (BY … AGENT · (WITH NAME …) · WHICH …) の前まで) ↔ 保険証の字 (字の層 → なければ AI 2 回の判読の全部の欄) ·
@@ -507,15 +507,16 @@ const FD = (function(){
     cost:u=>u?((u.input_tokens||0)*4+(u.cache_read_input_tokens||0)*0.4+(u.cache_creation_input_tokens||0)*5+(u.output_tokens||0)*20)/1e6:0,
     usable:(cache, sha)=>!!cache&&cache.schema==='fd_ins_ai/1'&&String(cache.sha256||'').toLowerCase()===String(sha||'').toLowerCase()&&Array.isArray(cache.reads)&&cache.reads.length===2 };
   /* 読む頁 — files = [{name}] (Invoice フォルダのファイル) · tbAi = fd_ai 保存本 · tbName = TO BANK のファイル名 → {by, file, pages} / {by:'LOCATE', file:TO BANK, pages:null} / null */
-  const INS_FILE = /_\d?POL\.pdf$|_\d?IP\.pdf$|INSURANCE|保険/i;   // v0.10 (M-10): {IV}_IP.pdf (出し直した保険証) も
+  const INS_FILE = /_\d?POL\.pdf$|_\d?IP\.pdf$|INSURANCE|保険/i;   // v0.10 (M-10): {IV}_IP.pdf (出し直した保険証) も — insPicks (両方) と opt.ip のときだけ
+  const INS_FILE9 = /_\d?POL\.pdf$|INSURANCE|保険/i;   // v0.9 の形 — insPick (1 つ · 書類ツールの保険 AI の頁) は今まで通り (TO BANK の頁を読まなくなる = ゆるくなる を防ぐ #20)
   function insPick(files, tbAi, tbName, opt){
-    const pol=(opt&&opt.noPol)?null:(files||[]).map(f=>S(f&&f.name!=null?f.name:f)).find(n=>INS_FILE.test(n.split('/').pop())&&/\.pdf$/i.test(n)&&!/TO[ _]?BANK/i.test(n));
+    const FR=opt&&opt.ip?INS_FILE:INS_FILE9, pol=(opt&&opt.noPol)?null:(files||[]).map(f=>S(f&&f.name!=null?f.name:f)).find(n=>FR.test(n.split('/').pop())&&/\.pdf$/i.test(n)&&!/TO[ _]?BANK/i.test(n));
     if(pol) return {by:'POL', file:pol, pages:[1,2]};   // 白紙の証券 (値のない様式) だった → 呼ぶ側が opt.noPol で TO BANK を探す (実データ 3 件)
     const P=((tbAi&&tbAi.pages)||[]).filter(p=>p.r1&&p.r2&&p.r1.doc_type==='INS'&&p.r2.doc_type==='INS').map(p=>p.page).sort((a,b)=>a-b);
     if(P.length&&tbName){ const out=[P[0]]; if(P[1]===P[0]+1) out.push(P[1]); return {by:'TB_AI', file:tbName, pages:out}; }
     return tbName?{by:'LOCATE', file:tbName, pages:null}:null; }
   /* v0.10 (M-10): 両方 — 保険のファイル (insPick ①) と TO BANK の保険の頁 (insPick ② ③) を 両方 [{by, file, pages}] (ないものは入れない · 同じファイル 1 回) */
-  function insPicks(files, tbAi, tbName){ const a=insPick(files, tbAi, tbName), b=insPick(files, tbAi, tbName, {noPol:true}), out=[];
+  function insPicks(files, tbAi, tbName){ const a=insPick(files, tbAi, tbName, {ip:true}), b=insPick(files, tbAi, tbName, {noPol:true}), out=[];
     [a,b].forEach(p=>{ if(p&&!out.some(q=>q.file===p.file)) out.push(p); }); return out; }
   const insKey = v => U(v).replace(/[\s.,:;'"\-]/g,'');
   const insCur = v => U(v).replace(/US\$|U\.S\.\s?DOLLARS?|US DOLLARS?|\$/,'USD').replace(/[^A-Z]/g,'');
