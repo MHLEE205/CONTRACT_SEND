@@ -11,7 +11,7 @@ const BL=load(H); BL.useEngine(ACL);
 let OLD=null; try{ OLD=load(cp.execSync('git show 2a6c0d0:bl_bench.html',{cwd:path.join(__dirname,'../..'),encoding:'utf8',maxBuffer:1<<26})); OLD.useEngine(ACL); }catch(e){}
 const F=require('./fixtures');
 
-ok(BL.VERSION==='0.11'&&/version:'0\.11'/.test(H),'version 0.11 (bl-core · LEENAI.init)');
+ok(['0.11','0.12'].indexOf(BL.VERSION)>=0&&/version:'0\.1[12]'/.test(H),'version 0.11 이상 (bl-core · LEENAI.init · v0.12 = R92 原本の通数)');
 ok(typeof BL.ovfCont==='function'&&BL.OVF_MIN===3,'ovfCont · OVF_MIN = 3');
 
 /* 가짜 Draft 줄 (linesOf と同じ形 {p,x,y,t} · y = 上から) */

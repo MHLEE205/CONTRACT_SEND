@@ -115,6 +115,8 @@ tr.ab-d td{background:var(--surface)}
      Draft の名前 (sel.py) · B/L の頁 (cov.py) · 版の順 (REV 番号 → 更新時刻) · S/I との照合 (chk.py) · 判定 5 つ + R1 ~ R11 (clsA.py) ·
      別の件の Draft (⚠️ 1 の 4 件) · L/C 7 項目 (lcc.py — 値は L/C 保管所 lc_read/1) · 版の間 (rev.py) · 運賃の位置 (fmap.py) · 隠す計画と確認 (mask.swift · masktest.py)
    読み方だけ違う: PDF の行 = pdf.js の文字項目を 同じ基線 · 近い間隔で つないだもの (PDFKit selectionsByLine の代わり)
+   v0.12 (2026-12-16 D-00 R92 · 決定 #52 · #20): 原本の通数 (origRead) — 欄の下の 「1/THREE」 を 最初の数 1 と読んでいた → 「k/W」 「k/n」 (1 ≤ k ≤ n) · 「W/n」 = 総通数 n (スラッシュの後) ·
+     「W (n)」 (W = n の時だけ) = n · 形が合わない (「0/3」 · 「3/1」 · 「TWO (3)」 · 数 1 つ) = v0.11 と同じ読み方 (最初の数) · 関数 origTotal12
    v0.11 (2026-12-15 D-00 R85 · 決定 #64 D-47 (가) · #20 · #52): 欄の外に続く文 (「***」) — 欄の最後が 「*」 3 つ以上 + 同じ数の 「*」 で始まる行が Draft の別の所にちょうど 1 つ + その直後に 足りない語が L/C の順で続く → 一致 (理由 「はみ出しの続き」) · 1 つの関数 ovfCont ·
      Notify (APPLICANT) · 揚地 (44F) · 積地 (44E) · Consignee 銀行 が使う (Consignee の前の R1 はそのまま後ろに残す) · 条件に合わない = v0.10 と同じ判定
    v0.10 (2026-11-30 指示書 THOR_44 T2): L/C 保管所 lc_read/2 (書類別の要件 doc_requirements 付き) も lc_read/1 と同じ中身として読む (lcView · 試験画面の読み込み) — 判定の変化 0
@@ -130,7 +132,7 @@ tr.ab-d td{background:var(--surface)}
      エンジンは BL.useEngine(ACL) で渡す (bl_bench · 書類ツール とも コミット + sha256 固定で読んだもの) · 試験用の港の固定値は 試験コードだけ
 ============================================================ */
 const BL = (()=>{
-  const VERSION = '0.11';
+  const VERSION = '0.12';
   /* ══════════ 共通 — 文字の形 (전수 조사 chk.py 와 같음) ══════════ */
   const ZEN='０１２３４５６７８９ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺ，．－（）／＃＆：', HAN='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ,.-()/#&:';
   const ZMAP={}; for(let i=0;i<ZEN.length;i++) ZMAP[ZEN[i]]=HAN[i];
@@ -553,11 +555,14 @@ const BL = (()=>{
   }
   const fieldText = (L, labs, key) => L.filter(l=>fieldOf(L,labs,l)===key).map(l=>l.t).join(' ');
   const abbrC = c => { for(const [a,b] of [['COMPANY','CO'],['LIMITED','LTD'],['CORPORATION','CORP'],['PUBLIC','PUB'],['INTERNATIONAL','INTL'],['JOINTSTOCK','JS']]) c=c.split(a).join(b); return c; };
+  /* v0.12 (R92): 「k/W」 「k/n」 (1 ≤ k ≤ n) · 「W/n」 → n · 「W (n)」 (W = n) → n · それ以外 = null (呼ぶ側が v0.11 の読み方) */
+  function origTotal12(s){ const NW={ZERO:0,NIL:0,ONE:1,TWO:2,THREE:3}, v=x=>/^\d+$/.test(x)?+x:(NW[x]!=null?NW[x]:null), m=String(s||'').toUpperCase().trim().match(/^(ZERO|NIL|ONE|TWO|THREE|\d)\s*([\/(])\s*(ZERO|NIL|ONE|TWO|THREE|\d)\s*\)?$/); if(!m) return null;
+    const a=v(m[1]), b=v(m[3]); if(a==null||b==null) return null; if(m[2]==='/') return a>=1&&a<=b?String(b):null; return a===b?String(b):null; }
   function origRead(L){
     for(const l of L){ if(/(NUMBER|NO\.?|NOS).{0,25}ORIGINAL|ORIGINAL.{0,10}B\(?S?\)?\/?L.{0,15}(ISSUED|NUMBER)/.test(l.t.toUpperCase())){
         const nearL=L.filter(m=>m.p===l.p&&((m.y===l.y&&m.x>l.x)||(m.y-l.y>0&&m.y-l.y<=16&&Math.abs(m.x-l.x)<60)));
         for(const m of [l].concat(nearL)){ const t=m===l?l.t.toUpperCase().split('ORIGINAL').pop():m.t.toUpperCase();
-          const mm=t.match(/\b(ZERO|NIL|ONE|TWO|THREE|[0-3])\b(?:\s*[\/(]\s*(\d|THREE|ONE))?/); if(mm) return ({ZERO:'0',NIL:'0',ONE:'1',TWO:'2',THREE:'3'})[mm[1]]||mm[1]; } } }
+          const mm=t.match(/\b(ZERO|NIL|ONE|TWO|THREE|[0-3])\b(?:\s*[\/(]\s*(\d|THREE|ONE))?/); if(mm){ const tot=origTotal12(mm[0]); return tot!=null?tot:(({ZERO:'0',NIL:'0',ONE:'1',TWO:'2',THREE:'3'})[mm[1]]||mm[1]); } } } }
     return '';
   }
   /* 保管所 1 件 → lcc.py が使った形 */
@@ -1070,7 +1075,7 @@ const BL = (()=>{
   }
   const BLX = {VERSION, C, Z, NUM, WORDS, seqRatio, draftName, linesOf, tokenBoxes, isBlPage, isScan, pagesOf, blPages, editions,
     mergeRows, labels, fieldOf, colWindows, finder, check, CLASS, CLASS_JA, CONTENT_SKIP, draftCtx, near, subtype, classify, classifyAll, otherDraft,
-    useEngine, samePortGroup, pdate, lcView, lcCheck, /* v0.11 */ ovfCont, OVF_MIN, aclNote, revDiff, /* v0.9 */ lc44B, fdMatch, deliveryOf,
+    useEngine, samePortGroup, pdate, lcView, lcCheck, /* v0.12 */ origRead, origTotal12, /* v0.11 */ ovfCont, OVF_MIN, aclNote, revDiff, /* v0.9 */ lc44B, fdMatch, deliveryOf,
     freightTargets, pageRoles, maskPlan, moneyAll, judgeInvoice, viewHtml, fieldJa, /* v0.4 */ OTHER_CT, otherCtLines, siFromCompare, toCsv, lcResJa, /* v0.3 */ LC_RES, LC_RES_JA, FIELD_JA, LC_JA, CLS_CSS,
     /* v0.2 */ CP_A_KEYS, CP_B_KEYS, cpKeyA, cpKeyB, CP_F_KEYS, cpDraftFields, applyCp};
   return BLX;
@@ -1390,7 +1395,7 @@ async function makeBuyerLocal(cur){
 window.BLAPP = {runOne, buildBuyerPdf, readPages, loadAclCore, loadCp, cpVersions, ACL_ENGINE, S};
 
 LEENAI.init({
-  sys:'D-00', name:'B/L Draft 照合試験', version:'0.11', date:'2026-12-15',
+  sys:'D-00', name:'B/L Draft 照合試験', version:'0.12', date:'2026-12-16',
   desc:'B/L Draft (船社 PDF) を座標で読み、COMPASS (S/I · ブッキング · コンテナ) と L/C 保管所に照合 · バイヤー用 Draft (運賃だけ隠した画像 PDF) を作る (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/bl_bench.html',

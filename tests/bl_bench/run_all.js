@@ -19,6 +19,7 @@ node('v0.6 (E-V6 — Shipper · Consignee · Notify 전화 · FAX 숫자만 · D
 node('v0.9 (44B 最終仕向地 ↔ Draft Place of Delivery — 빈칸 = 相違 · 목록 중 하나 = 一致 · 다르면 相違 · 44B 없음 = v0.8 과 같음 · v0.8 엔진과 회귀 비교)','v09.js',/v09 pass \d+ fail \d+/);
 node('v0.10 (THOR_44 T2 — L/C 保管所 lc_read/2 も lc_read/1 と同じ判定)','v10.js',/v10 — pass \d+ fail \d+/);
 node('v0.11 (D-00 R85 · 決定 #64 — 欄の外に続く文 「***」 — Notify · 44F · 44E · Consignee · 별표만 · 순서 다름 · 다른 칸 별표 = 그대로 · 「**」 = R1 그대로 · v0.10 회귀)','v11.js',/v11 — pass \d+ fail \d+/);
+node('v0.12 (D-00 R92 · 決定 #52 — 原本の通数 「1/THREE」 「THREE/3」 = 3 · 「1/ONE」 = 1 · 꼴 밖 = v0.11 그대로 · v0.11 회귀)','v12.js',/v12 — pass \d+ fail \d+/);
 node('한글 0 (bl_bench · acl_bench 화면에 나갈 수 있는 문자열 · v0.3)','hangul.js',/hangul pass \d+ fail \d+/);
 node('가리기 브라우저 (Chrome · 글자 층 0 · 화소 · 쪽 빼기) — playwright 없으면 건너뜀','mask_browser.js',/mask_browser pass \d+ fail \d+|skip/);
 rows.forEach(r=>console.log(r.join('  ')));
