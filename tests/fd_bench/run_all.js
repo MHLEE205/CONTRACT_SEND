@@ -38,8 +38,8 @@ const run=(o)=>FD.check(Object.assign({iv:IV, files:files(o), lc:LC(o&&o.lc), lc
 const it=(r,k)=>r.items.find(i=>i.key===k)||{};
 const W=i=>i.trial?i.would:i.status;
 
-sect('기본 (버전 0.9 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
-  eq(FD.VERSION,'0.9','fd-core VERSION'); eq((HTML.match(/version:'0\.9'/g)||[]).length,1,'LEENAI.init version 1곳');
+sect('기본 (버전 0.10 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
+  eq(FD.VERSION,'0.10','fd-core VERSION'); eq((HTML.match(/version:'0\.10'/g)||[]).length,1,'LEENAI.init version 1곳');
   /* v0.4 (THOR_34 · N66): 「_」 이름도 부품이 아님 */
   eq([IV+'_TO_BANK.pdf',IV+'_TO_BANK_REV.pdf',IV+'_FRT_MEMO.pdf',IV+'_ED_REV.pdf',IV+'_FD_REV.pdf',IV+'_FD_DATA.pdf'].map(n=>FD.fileTier(n,IV).tier),[0,0,0,0,0,1],'v0.4 「_」 이름 (TO_BANK · FRT_MEMO · ED_REV · FD_REV = 0 · FD_DATA = 1)');
   eq([FD.fileTier(IV+'_BL_DRAFT.pdf',IV),FD.fileTier(IV+'_ED_REV2.pdf',IV)],[FD.fileTier(IV+'_BL DRAFT.pdf',IV),FD.fileTier(IV+'_ED REV2.pdf',IV)],'v0.4 _BL_DRAFT · _ED_REV2 = 옛 이름 (띄어쓰기) 과 같은 판정');
@@ -283,7 +283,7 @@ sect('v0.9 (R96I · D-80) 保険 「文言」 fd:ins:wording — L/C 46A 의 ICC
   eq(FD.insWording({lcText:L1, insAi:ins({remarks:fixed.remarks.toLowerCase().replace(/ /g,'\n ')})}).st,'MATCH','공백 · 줄바꿈 · 대소문자만 다름 = 一致');
   eq(FD.insWording({lcText:L1, insAi:ins({remarks:fixed.remarks.replace('CLAIM PAYABLE','CLAIMS PAYABLE')})}).rows[1].st,'DIFF','낱말 다름 (CLAIM → CLAIMS) = 相違 (엄격 · 낱말 · 기호 그대로)');
   /* ③ 판 표기 */
-  eq(FD.insWording({lcText:L1, insAi:ins({conditions:'INSTITUTE CARGO CLAUSES (A) 1/1/09', remarks:'CLAIM PAYABLE IN THE CURRENCY OF CREDIT'})}).rows[0].st,'NOTATION','같은 해 다른 쓰는 법 (1/1/09 ↔ (ICC 2009)) = 注意 (表記)');
+  eq(FD.insWording({lcText:L1, insAi:ins({conditions:'INSTITUTE CARGO CLAUSES (A) 1/1/09', remarks:'CLAIM PAYABLE IN THE CURRENCY OF CREDIT'})}).rows[0].st,'DIFF','같은 해 다른 쓰는 법 (1/1/09 ↔ (ICC 2009)) = v0.9 注意 → v0.10 相違 (M-13 · 書類ツール ✗ 와 같음)');
   const w3=FD.insWording({lcText:L1, insAi:ins({conditions:'INSTITUTE CARGO CLAUSES (A) (ICC 1982)', remarks:'CLAIM PAYABLE IN THE CURRENCY OF CREDIT'})});
   ok(w3.rows[0].st==='DIFF'&&/ICC の版が L\/C と違う/.test(w3.rows[0].why),'다른 해 (ICC 1982) = 相違',w3.rows);
   const L2=LT(['3. INSURANCE POLICY COVERING INSTITUTE CARGO CLAUSES (A) DATED 1/1/09, CLAIM PAYABLE AT SAMPLE CITY, SAMPLELAND.']);
@@ -314,6 +314,49 @@ sect('v0.9 (R96I · D-80) 保険 「文言」 fd:ins:wording — L/C 46A 의 ICC
   const R2=FD.check({iv:IV, files:files(), lc:LC(), lcText:L1, insAi:ins(), meta:{country:'SAMPLELAND'}, today:'2026-11-10', cp:{rows:[]}});
   ok(!R2.items.some(i=>i.key==='fd:ins:wording'),'마스터 줄 없음 (cp rows 있음) = 항목 안 나옴 (지금 규칙 그대로)');
   eq(W(it(FD.check({iv:IV, files:files(), lc:LC({docs_46A:LC().docs_46A.filter(d=>d.doc_type!=='INS')}), lcText:L1, insAi:ins(), today:'2026-11-10'}),'fd:ins:wording')),'NA','46A 에 보험 없음 = 対象外');
+});
+sect('v0.10 (R96I1 · M-10 · M-13) 다시 낸 보험증 _IP.pdf · 보험 파일 + TO BANK 둘 다 = 나쁜 쪽 · ICC 같은 해 다른 쓰는 법 = 相違 (가짜 값만 · 옛 판 v0.9 git ff7b210 과 비교)', ()=>{
+  let O9=null; try{ O9=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','ff7b210:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
+  ok(!!O9&&O9.VERSION==='0.9','옛 판 v0.9 (git ff7b210) 를 읽음');
+  /* ① _IP.pdf 인식 */
+  eq(FD.insPick([{name:'NTST2699-01_IP.pdf'}],null,'TB.pdf'),{by:'POL',file:'NTST2699-01_IP.pdf',pages:[1,2]},'_IP.pdf = 보험 파일 (POL 길)');
+  eq(FD.insPick([{name:'NTST2699-01_1IP.pdf'}],null,'TB.pdf').file,'NTST2699-01_1IP.pdf','_1IP.pdf 도');
+  if(O9) eq(O9.insPick([{name:'NTST2699-01_IP.pdf'}],null,'TB.pdf').by,'LOCATE','v0.9 = _IP.pdf 를 못 봄 (TO BANK 로 감 · 고친 증상 재현)');
+  eq(FD.insPick([{name:'NTST2699-01_TO BANK_IP.pdf'}],null,'TB.pdf').by,'LOCATE','TO BANK 이름 = 그대로 제외');
+  eq(['NTST2699-01_SHIP.pdf','NTST2699-01_ZIP.pdf','NTST2699-01_IP.xlsx','NTST2699-01_IV_PL.pdf'].map(n=>FD.insPick([{name:n}],null,'TB.pdf').by),['LOCATE','LOCATE','LOCATE','LOCATE'],'_SHIP · _ZIP · xlsx · _IV_PL = 보험 파일 아님');
+  const tbAi={pages:[{page:14, r1:{doc_type:'INS'}, r2:{doc_type:'INS'}}]};
+  eq(FD.insPicks([{name:'NTST2699-01_IP.pdf'}],tbAi,'TB.pdf'),[{by:'POL',file:'NTST2699-01_IP.pdf',pages:[1,2]},{by:'TB_AI',file:'TB.pdf',pages:[14]}],'insPicks = 보험 파일 + TO BANK 保険 頁 둘 다');
+  eq(FD.insPicks([],tbAi,'TB.pdf'),[{by:'TB_AI',file:'TB.pdf',pages:[14]}],'보험 파일 없음 = TO BANK 하나');
+  eq(FD.insPicks([],null,null),[],'아무것도 없음 = []');
+  /* ② 둘 다 판정 = 나쁜 쪽 */
+  const SEP='='.repeat(40), L1=['ISSUED BY SAMPLE BANK (header)',SEP,'Documents Required :46A','1. SIGNED COMMERCIAL INVOICE IN 3 ORIGINALS','2. FULL SET OF INSURANCE POLICY COVERING INSTITUTE CARGO CLAUSES (A) (ICC 2009), SHOWING CLAIM PAYABLE IN THE CURRENCY OF CREDIT BY A NAMED AGENT.','3. PACKING LIST IN 3 COPIES'].join('\n');
+  const rd={is_insurance:true, currency:'USD', amount:'26,940.49', conditions:'INSTITUTE CARGO CLAUSES (A)', exclusions:'', vessel:'SAMPLE STAR 2699S', sailing:'NOV. 05, 2026', voyage_from:'TOKYO, JAPAN', voyage_to:'SAMPLE PORT, SAMPLELAND', claims_payable_at:'DESTINATION', claims_currency:'', agent:'SAMPLE SURVEY CO.', assured:'SAMPLE EXPORT CORPORATION', originals:'', remarks:''};
+  const A=(file,by,pages,o)=>({schema:'fd_ins_ai/1', sha256:'0'.repeat(64), file, by, pages, reads:[Object.assign({},rd,o||{}),Object.assign({},rd,o||{})]});
+  const good=A('NTST2699-01_IP.pdf','POL',[1],{remarks:'INSTITUTE CARGO CLAUSES (A) (ICC 2009) CLAIM PAYABLE IN THE CURRENCY OF CREDIT'}), bad=A('NTST2699-01_TO BANK.pdf','TB_AI',[14]);
+  const half=A('NTST2699-01_TO BANK.pdf','TB_AI',[14],{remarks:'INSTITUTE CARGO CLAUSES (A) (ICC 2009) CLAIM PAYABLE IN THE CURRENCY OF CREDIT'}); half.reads[1]=Object.assign({},rd);
+  eq(FD.insWording({lcText:L1, insAi:good}).st,'MATCH','보험 파일 (다시 낸 것) 하나만 = 一致');
+  const w2=FD.insWording({lcText:L1, insAis:[good,bad]});
+  ok(w2.st==='DIFF'&&w2.rows.every(r=>r.st==='DIFF'&&/TO BANK/.test(r.file)&&/TO BANK/.test(r.why))&&/保険証 2 つ/.test(w2.d)&&/_IP\.pdf/.test(w2.d),'보험 파일 一致 + TO BANK 相違 = 相違 (나쁜 쪽 · 근거 = 어느 파일)',w2);
+  eq(FD.insWording({lcText:L1, insAis:[bad,good]}).st,'DIFF','순서 바꿔도 相違');
+  eq(FD.insWording({lcText:L1, insAis:[good,half]}).rows.map(r=>r.st),['READ_CHECK','READ_CHECK'],'一致 + 読取確認 = 読取確認');
+  eq(FD.insWording({lcText:L1, insAis:[good,good]}).st,'MATCH','둘 다 一致 = 一致');
+  const NV=r=>J(Object.assign({},r,{version:''}));
+  eq(J(FD.insWording({lcText:L1, insAis:[good]})),J(FD.insWording({lcText:L1, insAi:good})),'insAis 1 개 = insAi 와 같음');
+  if(O9){ ok([good,bad,half].every(a=>J(FD.insWording({lcText:L1, insAi:a}))===J(O9.insWording({lcText:L1, insAi:a}))),'insAis 없음 = v0.9 와 바이트 같음 (ICC 같은 해 꼴 밖)');
+    ok([good,bad].every(a=>J(FD.insWording({lcText:L1, insAi:a, insAis:[a]}))===J(O9.insWording({lcText:L1, insAi:a}))),'insAis 1 개 = v0.9 와 같음');
+    eq(FD.insWording({lcText:L1, insAis:[good,bad], insText:'X'}).st,'DIFF','글자층 + AI 2 = 나쁜 쪽'); }
+  const R=FD.check({iv:IV, files:files(), lc:LC(), lcText:L1, insAi:good, insAis:[good,bad], meta:{country:'SAMPLELAND', blDate:'2026-11-05'}, today:'2026-11-10'}), x=it(R,'fd:ins:wording');
+  ok(x.trial&&x.would==='DIFF'&&/TO BANK/.test(x.detail),'check() insAis = 試験 · would 相違 · 근거에 TO BANK',x);
+  if(O9){ const base={iv:IV, files:files(), lc:LC(), lcText:L1, insAi:good, meta:{country:'SAMPLELAND', blDate:'2026-11-05'}, today:'2026-11-10'};
+    ok(NV(FD.check(base))===NV(O9.check(base)),'check() insAis 없음 = v0.9 와 바이트 같음 (판 번호 밖)');
+    const a=FD.check(Object.assign({},base,{insAis:[good,bad]})), b=O9.check(base);
+    ok(a.items.filter(i=>i.key!=='fd:ins:wording').every(i=>J(i)===J(b.items.find(y=>y.key===i.key))),'insAis 있어도 문언 밖 항목 = v0.9 와 바이트 같음'); }
+  /* ③ ICC 같은 해 다른 쓰는 법 = 相違 (M-13) · 그 밖 v0.9 그대로 */
+  const icc=A('X_IP.pdf','POL',[1],{conditions:'INSTITUTE CARGO CLAUSES (A) 1/1/09', remarks:'CLAIM PAYABLE IN THE CURRENCY OF CREDIT'}), w3=FD.insWording({lcText:L1, insAi:icc});
+  ok(w3.rows[0].st==='DIFF'&&w3.rows[0].why==='ICC の版の書き方が L/C と違う'&&w3.rows[0].got==='1/1/09','1/1/09 ↔ (ICC 2009) = 相違 「ICC の版の書き方が L/C と違う」',w3.rows);
+  if(O9){ const o=O9.insWording({lcText:L1, insAi:icc}); eq([o.rows[0].st, w3.rows[1].st===o.rows[1].st],['NOTATION',true],'v0.9 = 注意 (고친 꼴 재현) · CLAIM 행 같음'); }
+  const ok2=A('X_IP.pdf','POL',[1],{conditions:'INSTITUTE CARGO CLAUSES (A) 1/1/09'}); ok2.reads[1]=Object.assign({},rd,{conditions:'INSTITUTE CARGO CLAUSES (A)'});
+  eq(FD.insWording({lcText:L1, insAi:ok2}).rows[0].st,'READ_CHECK','1 회만 같은 해 다른 꼴 = 読取確認 그대로');
 });
 sect('가짜 데이터 (시험 파일에 실제 거래 값 0)', ()=>{
   const me=fs.readFileSync(__filename,'utf8'); ok(!/\b(LRS-\d{4}[A-Z]{1,3}\d|N[A-Z]{1,3}\d{4}-\d{2})\b/.test(me.replace(/NTST2699-01/g,'')),'실제 모양의 계약 · Invoice 번호 0');

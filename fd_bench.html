@@ -57,6 +57,9 @@ const FD = (function(){
      ・チェックポイント: 1 項目 = master_checkpoint の 1 行 (engine_key fd:…) · 行が 有効 のときだけ判定に入る · 試験 = trial:true (判定に入れない)
        マスターを渡さない → 全部 試験 扱い (判定 0) · マスターにない項目 → 実行しない
      ・純粋関数 (通信 0) — 書類ツール (DOC_TOOL) がコミット + sha256 で固定して使う
+     v0.10 (2026-12-16 D-00 R96I1 · 決定 #104 · ミツナリ M-10 · M-13 · #20 · #52): ① 保険のファイル = 「{IV}_IP.pdf」 (出し直した保険証 · _1IP も) も (INS_FILE) · TO BANK は今まで通り除く ·
+       ② 保険のファイルと TO BANK の保険の頁が両方あれば 文言 (fd:ins:wording) は 両方を判定し 悪い方 (相違 > 読取確認 > 一致) · 根拠にどのファイルか (insPicks · ctx.insAis · insWording o.insAis) — 1 つだけ = v0.9 と同じ ·
+       ③ ICC の版 = 同じ年の別の書き方 (L/C 「(ICC 2009)」 ↔ 保険証 「1/1/09」) = 表記差 → 相違 「ICC の版の書き方が L/C と違う」 (書類ツール FD チェック ✗ と同じ) · そのほか = v0.9 とバイト同じ
      v0.9 (2026-12-16 D-00 R96I · 決定 #94 D-80 (ア) · #74 · #76 · #20 · #52 · misses M-001 · 試験の項目を 1 つ足す): 保険証の 「文言」 (fd:ins:wording) — L/C 46A の保険の項目 (書類ツール v0.49.6.43 insLc46 と同じ境) から 保険証が字のまま見せる文言 (insWordTargets: ① ICC の版の表記 「(ICC 2009)」 「1/1/09」 … ② 「CLAIM(S) (ARE) PAYABLE AT|IN …」 の 書き方の指示 (BY … AGENT · (WITH NAME …) · WHICH …) の前まで) ↔ 保険証の字 (字の層 → なければ AI 2 回の判読の全部の欄) ·
        空白 · 改行だけ無視 (語 · 記号 そのまま) · ない = 相違 · AI の 2 回で違う = 読取確認 · 版 = 同じ年の別の書き方 = 表記差 / ない · 別の年 = 相違 · 保険証を読めない = 読取確認 · そのほかの行 = v0.8 と同じ (insWording = 書類ツール FD チェック も同じ関数)
      v0.8 (2026-12-14 D-00 R75 · 決定 #20 · #52 · 試験の項目の 読み だけ): 品名の行 = 「WASTE PAPER …」 と同じ形で 「RECOVERED PAPER …」 で始まる行も (GRE · 後ろの語の扱い = WASTE PAPER と同じ) · そのほかの行 = v0.7 と同じ
@@ -71,7 +74,7 @@ const FD = (function(){
      v0.2 (2026-11-25 指示書 THOR_17 E-K3 · E-K4 · 形さん K3 · K4): 保険証券の表面を AI で読む (INS_AI — 保険の頁 1 〜 2 だけ · 2 回同じ値だけ) → 保険 10 行を コードで 一致 / 相違 (読めなければ 読取確認) ·
        保険の頁 = TO BANK AI 判別の INS · 保険のファイル (_1POL) · なければ TO BANK の縮小画像で 保険の頁を探す (insLocate) · 保存 _fd_ai/{sha256}.ins.json ·
        提出期限 = Invoice 別 の FD送付日 (PORTAL clearance_status.json shipping[IV].fd_date · ctx.fdSent) > 船積 + n 日 (有効期限まで) → 相違 · FD送付日 なし → 参考 (注意にしない) */
-  const VERSION = '0.9';
+  const VERSION = '0.10';
   const S = v => v==null?'':String(v);
   const U = t => S(t).normalize('NFKC').toUpperCase().replace(/\s+/g,' ').trim();
   const AN = t => U(t).replace(/[^A-Z0-9]/g,'');
@@ -378,7 +381,7 @@ const FD = (function(){
     {key:'fd:ins:sailing', g:'保険', ref:'CHECK-42A', ja:'Sailing 日付 = B/L ON BOARD = Invoice', fn:c=>c.insRead('SAILING',c.iv&&c.iv.onboard||'')},
     {key:'fd:ins:voyage', g:'保険', ref:'CHECK-42B', ja:'VOYAGE AT AND FROM 積地 TO 揚地 (44E · 44F)', fn:c=>c.insRead('FROM',(c.lc&&c.lc.pol&&c.lc.pol.text||'')+' → '+(c.lc&&c.lc.pod&&c.lc.pod.text||''))},
     {key:'fd:ins:wording', g:'保険', ref:'46A', ja:'保険証の文言 (L/C 46A の字のまま · ICC の版 · CLAIM PAYABLE)', fn:c=>{ if(!c.lb.docs.some(d=>d.doc_type==='INS')) return R('NA','','','46A に 保険がない');   /* v0.9 (R96I · D-80) */
-      const w=insWording({lcText:c.lcText, keys:insItemKeys(c.lc), insText:c.docs.INS&&c.insText?c.docs.INS.U:'', insAi:c.insAiRaw}); return R(w.st, w.want, w.got, w.d); }},
+      const w=insWording({lcText:c.lcText, keys:insItemKeys(c.lc), insText:c.docs.INS&&c.insText?c.docs.INS.U:'', insAi:c.insAiRaw, insAis:c.insAis}); return R(w.st, w.want, w.got, w.d); }},   /* v0.10: insAis (2 つ以上 = 両方 · 悪い方) */
     {key:'fd:ins:vessel', cross:['IV','PL','BL'], g:'保険', ref:'CHECK-42C', ja:'全書類の船名が同じ (Invoice · P/L · B/L · 保険)', fn:c=>{ const v=c.iv&&c.iv.vessel; if(!v) return R('READ_CHECK','','','Invoice の船名を読めない');
       const vw=v.split(' '), name=vw.length>1&&/\d/.test(vw[vw.length-1])?vw.slice(0,-1).join(' '):v, out=[]; [['PL','P/L'],['BL','B/L']].forEach(([k,j])=>{ if(c.docs[k]&&AN(c.docs[k].U).indexOf(AN(name))<0) out.push(j); });
       if(out.length) return R('DIFF',v,'(なし: '+out.join(' · ')+')',out.join(' · ')+' に 船名がない'); return c.insText?(AN(c.insText).indexOf(AN(name))>=0?R('MATCH',v,v,''):R('DIFF',v,'(保険になし)','保険に 船名がない')):R('READ_CHECK',v,'(保険は画像)','Invoice · P/L · B/L は同じ · 保険の表面は 画像 — TO BANK で目で確認'); }},
@@ -456,12 +459,12 @@ const FD = (function(){
     const hs=seg.match(/HS CODE\s*:?\s*(\d{4}[\d.]*)/); if(hs) out.push({k:'HS', v:hs[1]});
     return out; }
   /* ── 実行 ── ctx = {iv, files, lc, lcText, meta:{country, pay, contract, blDate}, ai (TO BANK AI), toBank:{name, modified}, today, cp (cpPrepare の結果 · なし = 全部 試験), fixed:{engine_key: 値},
-       v0.2: fdSent (FD送付日 'YYYY-MM-DD' · Invoice 別) · insAi (保険証券 AI の保存本 fd_ins_ai/1)} */
+       v0.2: fdSent (FD送付日 'YYYY-MM-DD' · Invoice 別) · insAi (保険証券 AI の保存本 fd_ins_ai/1) · v0.10: insAis ([保存本 …] 保険のファイル + TO BANK · 文言の行だけ)} */
   function check(ctx){
     const c0=ctx||{}, col=collect(c0.files, c0.iv), lb=lcBits(c0.lc, c0.lcText), docs=col.docs, iv=readIvPl(docs.IV, true), pl=readIvPl(docs.PL);
     const insText=docs.INS&&/AMOUNT INSURED|INSURED AMOUNT|SUM INSURED|CLAIMS? (ARE )?PAYABLE AT/.test(docs.INS.U)?docs.INS.U:'';
     const ivW=iv?(iv.totals.length>=3?iv.totals[1]:iv.totals.length===2?iv.totals[0]:null):null;
-    const c={iv, pl, docs, lb, lc:c0.lc||null, ivW, allPages:col.pages, country:U((c0.meta||{}).country), blDate:(c0.meta||{}).blDate||'', toBank:c0.toBank||null, today:c0.today||'', fdSent:c0.fdSent||'', insAI:insMerge(c0.insAi), ai:c0.ai||null, tb:tbTally(c0.ai), req47:req47(c0.lc, lb, c0.meta), insText, lcText:c0.lcText||'', insAiRaw:c0.insAi||null};
+    const c={iv, pl, docs, lb, lc:c0.lc||null, ivW, allPages:col.pages, country:U((c0.meta||{}).country), blDate:(c0.meta||{}).blDate||'', toBank:c0.toBank||null, today:c0.today||'', fdSent:c0.fdSent||'', insAI:insMerge(c0.insAi), ai:c0.ai||null, tb:tbTally(c0.ai), req47:req47(c0.lc, lb, c0.meta), insText, lcText:c0.lcText||'', insAiRaw:c0.insAi||null, insAis:Array.isArray(c0.insAis)?c0.insAis:null};
     c.insRead=(lab,want)=>{ if(!c.lb.docs.some(d=>d.doc_type==='INS')) return R('NA','','','46A に 保険がない'); if(!docs.INS) return R('READ_CHECK',want,'(保険なし)','保険証券の文字のある PDF がない — TO BANK で目で確認');
       if(!insText) return R('READ_CHECK',want,'(表面は画像)','保険証券の表面 (金額 · 条件 · 船名) は画像で文字がない — TO BANK で目で確認');
       const re=lab?new RegExp('('+lab+')[^\\n]{0,80}'):null, m=re&&insText.match(re); return m?R('INFO',want,m[0].slice(0,80),'文字あり — 目で確認'):R('READ_CHECK',want,'','証券の文字に 見つからない'); };
@@ -504,13 +507,16 @@ const FD = (function(){
     cost:u=>u?((u.input_tokens||0)*4+(u.cache_read_input_tokens||0)*0.4+(u.cache_creation_input_tokens||0)*5+(u.output_tokens||0)*20)/1e6:0,
     usable:(cache, sha)=>!!cache&&cache.schema==='fd_ins_ai/1'&&String(cache.sha256||'').toLowerCase()===String(sha||'').toLowerCase()&&Array.isArray(cache.reads)&&cache.reads.length===2 };
   /* 読む頁 — files = [{name}] (Invoice フォルダのファイル) · tbAi = fd_ai 保存本 · tbName = TO BANK のファイル名 → {by, file, pages} / {by:'LOCATE', file:TO BANK, pages:null} / null */
-  const INS_FILE = /_\d?POL\.pdf$|INSURANCE|保険/i;
+  const INS_FILE = /_\d?POL\.pdf$|_\d?IP\.pdf$|INSURANCE|保険/i;   // v0.10 (M-10): {IV}_IP.pdf (出し直した保険証) も
   function insPick(files, tbAi, tbName, opt){
     const pol=(opt&&opt.noPol)?null:(files||[]).map(f=>S(f&&f.name!=null?f.name:f)).find(n=>INS_FILE.test(n.split('/').pop())&&/\.pdf$/i.test(n)&&!/TO[ _]?BANK/i.test(n));
     if(pol) return {by:'POL', file:pol, pages:[1,2]};   // 白紙の証券 (値のない様式) だった → 呼ぶ側が opt.noPol で TO BANK を探す (実データ 3 件)
     const P=((tbAi&&tbAi.pages)||[]).filter(p=>p.r1&&p.r2&&p.r1.doc_type==='INS'&&p.r2.doc_type==='INS').map(p=>p.page).sort((a,b)=>a-b);
     if(P.length&&tbName){ const out=[P[0]]; if(P[1]===P[0]+1) out.push(P[1]); return {by:'TB_AI', file:tbName, pages:out}; }
     return tbName?{by:'LOCATE', file:tbName, pages:null}:null; }
+  /* v0.10 (M-10): 両方 — 保険のファイル (insPick ①) と TO BANK の保険の頁 (insPick ② ③) を 両方 [{by, file, pages}] (ないものは入れない · 同じファイル 1 回) */
+  function insPicks(files, tbAi, tbName){ const a=insPick(files, tbAi, tbName), b=insPick(files, tbAi, tbName, {noPol:true}), out=[];
+    [a,b].forEach(p=>{ if(p&&!out.some(q=>q.file===p.file)) out.push(p); }); return out; }
   const insKey = v => U(v).replace(/[\s.,:;'"\-]/g,'');
   const insCur = v => U(v).replace(/US\$|U\.S\.\s?DOLLARS?|US DOLLARS?|\$/,'USD').replace(/[^A-Z]/g,'');
   /* 通貨の記号 → ISO (USD · JPY · EUR …) · 「CURRENCY OF THE CREDIT / DRAFT / INVOICE」 の文言 = 'SAME' · 読めない = '' */
@@ -533,7 +539,7 @@ const FD = (function(){
     ICC:/\(\s*ICC\s*(?:19|20)?\d\d\s*\)|\bICC\s*(?:19|20)\d\d\b|\(\s*0?1\s*[\/.]\s*0?1\s*[\/.]\s*(?:19|20)?\d\d\s*\)|\b0?1\s*[\/.]\s*0?1\s*[\/.]\s*(?:19|20)?\d\d\b/g,
     CLAIM:/\bCLAIMS?\s+(?:(?:ARE|IS|TO\s+BE|SHALL\s+BE)\s+)?PAYABLE\s+(?:AT|IN)\b/g,
     STOP:/\s+BY\s|\s*\(\s*WITH\b|\s+WITH\s|\s+WHICH\s|\s+AND\s|\s+FOR\s|;|\.(?=\s|$|[A-Z]{3})|,(?=\s*(?:COVERING|SHOWING|STATING|INDICATING|EVIDENCING|MENTIONING|STIPULATING|EXPRESSLY|FOR|IN\s|BLANK|ENDORSED|IRRESPECTIVE|INSTITUTE|INSURANCE|WITH|ISSUED|MADE|AND|ALL|FULL|ORIGINAL|THE\s+DOCUMENT|\d))/,
-    JA:{ OK:'L/C の文言あり', NO:'保険証に L/C の文言がない', LABEL:'支払地の欄の値 「{v}」 はあるが 欄の見出し (印刷の字) は AI の判読にない — 「{w}」 の字を TO BANK で目で確認', AI2:'保険証 AI 2 回の判読が違う — TO BANK で目で確認', ICC_NO:'ICC の版の表記がない', ICC_OTHER:'ICC の版が L/C と違う', ICC_FORM:'ICC の版の書き方が L/C と違う（年は同じ）— 確認',
+    JA:{ OK:'L/C の文言あり', NO:'保険証に L/C の文言がない', LABEL:'支払地の欄の値 「{v}」 はあるが 欄の見出し (印刷の字) は AI の判読にない — 「{w}」 の字を TO BANK で目で確認', AI2:'保険証 AI 2 回の判読が違う — TO BANK で目で確認', ICC_NO:'ICC の版の表記がない', ICC_OTHER:'ICC の版が L/C と違う', ICC_FORM:'ICC の版の書き方が L/C と違う',
       NOINS:'保険証の字も AI の判読もない — TO BANK で目で確認', RAW:'L/C 原文を読めない — 文言は L/C 原文で確認', ITEM:'L/C 原文の 46A に保険の項目が見つからない — 文言は L/C 原文で確認', NONE:'L/C に 保険証が字のまま見せる文言 (ICC の版 · CLAIM PAYABLE) の指定なし' } };
   const sp9 = t => S(t).replace(/\s+/g,' ').trim();
   const key9 = t => S(t).normalize('NFKC').toUpperCase().replace(/\s+/g,'');
@@ -573,7 +579,7 @@ const FD = (function(){
     if(has.every(Boolean)) return {st:'MATCH', want:x.text, got:x.text, why:''};
     if(has.some(Boolean)) return {st:'READ_CHECK', want:x.text, got:near, why:W9.JA.AI2};
     if(x.kind==='icc'){ const other=[]; src.T.forEach(t=>(sp9(t.normalize('NFKC').toUpperCase()).match(W9.ICC)||[]).forEach(y=>other.push({t:sp9(y), y:iccYear(y)}))); const same=other.filter(o=>o.y===x.year);
-      if(same.length&&src.T.every(t=>(sp9(t.normalize('NFKC').toUpperCase()).match(W9.ICC)||[]).some(y=>iccYear(y)===x.year))) return {st:'NOTATION', want:x.text, got:same[0].t, why:W9.JA.ICC_FORM};
+      if(same.length&&src.T.every(t=>(sp9(t.normalize('NFKC').toUpperCase()).match(W9.ICC)||[]).some(y=>iccYear(y)===x.year))) return {st:'DIFF', want:x.text, got:same[0].t, why:W9.JA.ICC_FORM};   /* v0.10 (M-13): 表記差 → 相違 */
       if(same.length) return {st:'READ_CHECK', want:x.text, got:same[0].t, why:W9.JA.AI2};
       return {st:'DIFF', want:x.text, got:other.length?other[0].t:near, why:other.length?W9.JA.ICC_OTHER:W9.JA.ICC_NO}; }
     /* AI の判読 = 欄の値だけ (印刷の見出し 「CLAIMS PAYABLE AT」 は無い) → 支払地の語が 2 回とも 支払地の欄にある = 読取確認 (語がない · 支払地の指定がない (通貨だけ) = 相違) */
@@ -582,7 +588,18 @@ const FD = (function(){
   /* CLAIM(S) PAYABLE AT|IN の後ろの 場所の語 (通貨の言い方 · 冠詞を外す) */
   function placeWords(t){ return sp9(t).toUpperCase().replace(W9.CLAIM,' ').replace(/\b(?:IN\s+)?(?:THE\s+)?(?:SAME\s+)?(?:INVOICE\s+|DRAFTS?\s+|CREDIT\s+)?CURRENCY\b(?:\s+(?:AS\s+(?:THAT\s+)?)?OF\s+(?:THE\s+)?(?:CREDIT|DRAFTS?|INVOICE|L\/?C|LC))?/g,' ').split(/[^A-Z0-9]+/).filter(w=>w.length>=3&&!/^(?:THE|AND|CITY|PORT)$/.test(w)); }
   /* o = {lcText, keys, chunk (書類ツールが insLc46 で切った項目 · あればこれ), insText (字の層), insAi (fd_ins_ai/1 保存本)} → {st, want, got, d, by, rows:[{kind, st, want, got, why}], chunk, err} */
-  function insWording(o){ o=o||{}; let chunk=sp9(o.chunk), err=''; if(!chunk){ const r=insLc46(o.lcText, o.keys); chunk=r.ok?r.chunk:''; err=r.ok?'':r.err; }
+  /* v0.10 (M-10): o.insAis = [保存本 …] (2 つ以上 = 保険のファイル + TO BANK) → 1 つずつ insWording · 行ごとに 悪い方 (DIFF > READ_CHECK > NOTATION > MATCH) · 根拠にファイル名 · 1 つ以下 = v0.9 と同じ */
+  function insWording(o){ o=o||{}; const L=Array.isArray(o.insAis)?o.insAis.filter(Boolean):null;
+    if(!L||L.length<2) return insWording9(L&&L.length===1?Object.assign({},o,{insAi:L[0], insAis:undefined}):o);
+    const rank={DIFF:3, READ_CHECK:2, NOTATION:1, MATCH:0, NA:-1}, all=L.map(a=>({a, w:insWording9(Object.assign({},o,{insAi:a, insAis:undefined, insText:''}))}));
+    if(sp9(o.insText)) all.unshift({a:null, w:insWording9(Object.assign({},o,{insAi:null, insAis:undefined}))});
+    const nm=x=>x.a?S(x.a.file||x.a.by||'AI')+(x.a.pages&&x.a.pages.length?' p.'+x.a.pages.join(','):''):'保険証の字';
+    const base=all[0].w; if(!base.rows||!base.rows.length) return Object.assign({}, base, {by:'multi', files:all.map(nm)});
+    const rows=base.rows.map((r0,i)=>{ let best=null; all.forEach(x=>{ const r=x.w.rows&&x.w.rows[i]; if(!r) return; if(!best||rank[r.st]>rank[best.r.st]) best={r, x}; });
+        return Object.assign({}, best.r, {file:nm(best.x), why:best.r.why?best.r.why+' ('+nm(best.x)+')':''}); }),
+      st=rows.reduce((a,r)=>rank[r.st]>rank[a]?r.st:a,'MATCH'), bad=rows.filter(r=>r.st!=='MATCH');
+    return {st, want:rows.map(r=>r.want).join(' / '), got:bad.length?bad.map(r=>r.got||'(なし)').join(' / '):rows.map(r=>r.got).join(' / '), d:bad.map(r=>r.why+': 「'+r.want+'」').join(' · ')+(bad.length?' · ':'')+'保険証 '+all.length+' つ ('+all.map(nm).join(' · ')+')', by:'multi', rows, chunk:base.chunk, err:'', files:all.map(nm)}; }
+  function insWording9(o){ o=o||{}; let chunk=sp9(o.chunk), err=''; if(!chunk){ const r=insLc46(o.lcText, o.keys); chunk=r.ok?r.chunk:''; err=r.ok?'':r.err; }
     if(!chunk) return {st:'READ_CHECK', want:'', got:'', d:err==='raw'?W9.JA.RAW:W9.JA.ITEM, by:'', rows:[], chunk:'', err:err||'item'};
     const tg=insWordTargets(chunk); if(!tg.length) return {st:'NA', want:'', got:'', d:W9.JA.NONE, by:'', rows:[], chunk, err:''};
     const src=insWordSrc(o.insText, o.insAi); if(!src.T.length) return {st:'READ_CHECK', want:tg.map(x=>x.text).join(' / '), got:'', d:W9.JA.NOINS, by:'', rows:tg.map(x=>({kind:x.kind, st:'READ_CHECK', want:x.text, got:'', why:W9.JA.NOINS})), chunk, err:''};
@@ -653,7 +670,7 @@ const FD = (function(){
     /* まだ読んでいない頁 (保存本にない頁 · r1 / r2 の片方がない頁) — 全部あれば [] = AI を呼ばない */
     pending:(cache, nPages)=>{ const done=new Set(((cache&&cache.pages)||[]).filter(p=>p&&p.r1&&p.r2).map(p=>p.page)); const out=[]; for(let i=1;i<=nPages;i++) if(!done.has(i)) out.push(i); return out; },
     usable:(cache, sha)=>!!cache&&cache.schema==='fd_ai/1'&&String(cache.sha256||'').toLowerCase()===String(sha||'').toLowerCase() };
-  return {/* v0.9 */ W9, insBoiler, insLc46, insItemKeys, insWordTargets, insWordSrc, insWording, insNear, placeWords, INS_STD_EXCL, insStdExcl, INS_AI, INS_FIELDS, INS_JUDGE, insPick, insMerge, insCurCode, VERSION, TYPES, NEW_TYPES, TITLE, classifyPage, pageLines, pageText, fileTier, TIER_JA, collect, readIvPl, lcBits, countsOf, dateKey, CHECKS, check, tbTally, req47, ST, ST_JA, GROUPS, AI, AI_TYPES, TB_FROM_LC};
+  return {/* v0.10 */ insPicks, insWording9, /* v0.9 */ W9, insBoiler, insLc46, insItemKeys, insWordTargets, insWordSrc, insWording, insNear, placeWords, INS_STD_EXCL, insStdExcl, INS_AI, INS_FIELDS, INS_JUDGE, insPick, insMerge, insCurCode, VERSION, TYPES, NEW_TYPES, TITLE, classifyPage, pageLines, pageText, fileTier, TIER_JA, collect, readIvPl, lcBits, countsOf, dateKey, CHECKS, check, tbTally, req47, ST, ST_JA, GROUPS, AI, AI_TYPES, TB_FROM_LC};
 })();
 if(typeof module!=='undefined') module.exports=FD;
 </script>
@@ -713,10 +730,13 @@ async function runOne(){
     /* v0.2 (K3): 保険証券 AI の保存本 (書類ツール · 保険のファイル → 白紙なら TO BANK) · (K4): FD送付日 = PORTAL clearance_status.json (読むだけ) */
     let insAi=null; for(const noPol of [false,true]){ const p=FD.insPick(all, ai, tb?tb.name:null, {noPol}); const pf=p&&all.find(f=>f.name===p.file); if(!pf) continue;
       const c=await spJson(FD.INS_AI.cachePath(await sha256hex(await spBytes(pf.id)))); const mg=FD.insMerge(c); if(c&&!(mg&&mg.blank)){ insAi=c; break; } if(!c) break; }
+    /* v0.10 (M-10): 保険のファイル (_IP · _POL …) と TO BANK の保険の頁 の 両方の保存本 → 文言 (fd:ins:wording) は両方 · 悪い方 */
+    const insAis=[]; for(const p of FD.insPicks(all, ai, tb?tb.name:null)){ const pf=all.find(f=>f.name===p.file); if(!pf) continue; const c=await spJson(FD.INS_AI.cachePath(await sha256hex(await spBytes(pf.id)))); const mg=FD.insMerge(c); if(c&&!(mg&&mg.blank)) insAis.push(c); }
+    if(insAis.length>1) logLine('保険証 '+insAis.length+' つ — 文言は 両方を判定 ('+insAis.map(x=>x.file||x.by).join(' · ')+')','ok');
     logLine('保険証券 AI '+(insAi?'保存結果あり ('+insAi.by+' p.'+(insAi.pages||[]).join(',')+')':'保存結果なし (書類ツールで自動実行)'), insAi?'ok':'warn');
     const cs=await spJson('古紙/-. AI 活用/PORTAL/clearance_status.json'), fdSent=(cs&&cs.shipping&&cs.shipping[iv]&&cs.shipping[iv].fd_date)||'';
     const cpm=await spJson(MASTER_DIR+'/master_checkpoint.json'), CPX=cpm?A.cpPrepare(cpm.items||[],[],{admins:new Set()}):null;
-    const res=FD.check({iv, files, lc, lcText, meta, ai, toBank:tb?{name:tb.name, modified:tb.modified}:null, today:new Date().toISOString().slice(0,10), cp:CPX, insAi, fdSent});
+    const res=FD.check({iv, files, lc, lcText, meta, ai, toBank:tb?{name:tb.name, modified:tb.modified}:null, today:new Date().toISOString().slice(0,10), cp:CPX, insAi, insAis, fdSent});
     render(res); $('fbSt').textContent='終わり — 試験の相違 '+res.trialDiff;
   }catch(e){ $('fbSt').textContent='エラー: '+e.message; logLine(e.message,'danger'); }
   $('fbRun').disabled=false;
@@ -731,7 +751,7 @@ function render(res){
 function startPage(){ $('fbMain').style.display=''; $('fbRun').onclick=runOne; const dot=LEENAI.auth.status; logLine('接続: Dataverse '+dot.dataverse+' / Graph '+dot.graph); }
 window.FBAPP = {runOne, render, loadAcl};
 LEENAI.init({
-  sys:'D-00', name:'FD 確認試験', version:'0.9', date:'2026-12-16',
+  sys:'D-00', name:'FD 確認試験', version:'0.10', date:'2026-12-16',
   desc:'FD の部品 PDF (文字) を L/C 保管所の要件と照合 · TO BANK は AI の頁判別の保存結果 (枚数 · 原本/写し · 署名) · 新しい確認は全部 試験 (読むだけ · AI なし)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/fd_bench.html',
