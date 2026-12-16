@@ -6,6 +6,8 @@
 const fs=require('fs'), path=require('path');
 const HTML_P=process.argv[2]||path.join(__dirname,'../../fd_bench.html'), HTML=fs.readFileSync(HTML_P,'utf8');
 const FD=new Function('module',HTML.match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined);
+/* v0.9 (R96I): 옛 판 비교 = 새 항목 「fd:ins:wording」 (保険 文言 · 試験) 만 빼고 (그 밖 바이트 같음) */
+const FDV8=Object.assign({},FD,{check:c=>{ const r=FD.check(c); r.items=r.items.filter(i=>i.key!=='fd:ins:wording'); const cnt={}; r.items.forEach(i=>{ const s=i.trial?i.would:i.status; cnt[s]=(cnt[s]||0)+1; }); r.counts=cnt; r.trialDiff=r.items.filter(i=>i.trial&&i.would==='DIFF').length; return r; }});
 let pass=0,fail=0; const J=JSON.stringify, rows=[];
 const ok=(c,m,info)=>{ if(c){pass++;} else {fail++;console.log('FAIL',m,info===undefined?'':J(info).slice(0,700));} };
 const eq=(a,b,m)=>ok(J(a)===J(b),m,{got:a,want:b});
@@ -36,8 +38,8 @@ const run=(o)=>FD.check(Object.assign({iv:IV, files:files(o), lc:LC(o&&o.lc), lc
 const it=(r,k)=>r.items.find(i=>i.key===k)||{};
 const W=i=>i.trial?i.would:i.status;
 
-sect('기본 (버전 0.8 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
-  eq(FD.VERSION,'0.8','fd-core VERSION'); eq((HTML.match(/version:'0\.8'/g)||[]).length,1,'LEENAI.init version 1곳');
+sect('기본 (버전 0.9 · LEENAI.init 1곳 · 푸터 · confirm/alert 0 · 한글 0 · 쓰기 0)', ()=>{
+  eq(FD.VERSION,'0.9','fd-core VERSION'); eq((HTML.match(/version:'0\.9'/g)||[]).length,1,'LEENAI.init version 1곳');
   /* v0.4 (THOR_34 · N66): 「_」 이름도 부품이 아님 */
   eq([IV+'_TO_BANK.pdf',IV+'_TO_BANK_REV.pdf',IV+'_FRT_MEMO.pdf',IV+'_ED_REV.pdf',IV+'_FD_REV.pdf',IV+'_FD_DATA.pdf'].map(n=>FD.fileTier(n,IV).tier),[0,0,0,0,0,1],'v0.4 「_」 이름 (TO_BANK · FRT_MEMO · ED_REV · FD_REV = 0 · FD_DATA = 1)');
   eq([FD.fileTier(IV+'_BL_DRAFT.pdf',IV),FD.fileTier(IV+'_ED_REV2.pdf',IV)],[FD.fileTier(IV+'_BL DRAFT.pdf',IV),FD.fileTier(IV+'_ED REV2.pdf',IV)],'v0.4 _BL_DRAFT · _ED_REV2 = 옛 이름 (띄어쓰기) 과 같은 판정');
@@ -149,6 +151,7 @@ sect('v0.2 — K4 提出期限 = FD送付日 · K3 보험증권 AI (2 회 같은
   ok(/claude-opus-5-5/.test(FD.INS_AI.model)&&FD.INS_AI.maxPages===2&&/\.ins\.json$/.test(FD.INS_AI.cachePath('ab')),'설정 (opus 5.5 · 1 ~ 2 쪽 · .ins.json)');
 });
 sect('v0.5 (R66) 여러 쪽 P/L · 여러 품종 金額 · 품명 행 (가짜 값만 · 試験 CP 읽기만)', ()=>{
+  const FD=FDV8;
   /* 옛 판 (v0.4 = git 53029c0) 과 1 쪽 · 1 품종 결과 같음 (판 글자 빼고) */
   let OLD=null; try{ OLD=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','53029c0:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
   ok(!!OLD&&OLD.VERSION==='0.4','옛 판 v0.4 (git 53029c0) 를 읽음');
@@ -184,6 +187,7 @@ sect('v0.5 (R66) 여러 쪽 P/L · 여러 품종 金額 · 품명 행 (가짜 �
   eq([W(it(run3(),'fd:pl:port')),W(it(run(),'fd:pl:port'))],['MATCH','MATCH'],'P/L 항구 = 1 쪽 머리 칸 (둘째 쪽 「To OTHER PORT」 무시) → 一致 · 1 쪽 P/L 과 같음');
 });
 sect('v0.6 (R67) 단가 = 모든 품명 행 · 띄어진 금액 붙여 읽기 (가짜 값만 · 試験 CP · 엄격해지는 쪽만)', ()=>{
+  const FD=FDV8;
   let OLD=null; try{ OLD=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','f27f454:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
   ok(!!OLD&&OLD.VERSION==='0.5','옛 판 v0.5 (git f27f454) 를 읽음');
   const ctx1=(o)=>Object.assign({iv:IV, files:files(o), lc:LC(o&&o.lc), lcText:':43P: PARTIAL SHIPMENTS = ALLOWED\n:43T: TRANSHIPMENT = ALLOWED\n:48: PERIOD FOR PRE IN DAYS = 21', meta:{country:'SAMPLELAND', blDate:'2026-11-05'}, today:'2026-11-10'});
@@ -220,6 +224,7 @@ sect('v0.6 (R67) 단가 = 모든 품명 행 · 띄어진 금액 붙여 읽기 (�
   const hS=FD.readIvPl(FD.collect(ctxS('24 , 49 1 .35').files,IV).docs.IV,true); ok(hS.date==='2026-11-05'&&hS.lc.indexOf('TESTLC2699001')===0,'머리 칸 그대로',hS.date);
 });
 sect('v0.7 (R69 · D-44 ① (다)) 품명 = 금액으로 붙인 줄 (joined) 만 뒤 숫자 뗌 · 무게 · Bales · 수량 · P/L 그대로 (가짜 값만 · 試験 CP)', ()=>{
+  const FD=FDV8;
   let O6=null; try{ O6=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','8d5de92:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
   ok(!!O6&&O6.VERSION==='0.6','옛 판 v0.6 (git 8d5de92) 를 읽음');
   const ivS=(g,a)=>ivLines().map(l=>/^WASTE PAPER SAMPLE OCC/.test(l)?g+' 117 119.47 205 '+a:/^TOTAL/.test(l)?'TOTAL 117 119.47 '+a:l);
@@ -243,6 +248,7 @@ sect('v0.7 (R69 · D-44 ① (다)) 품명 = 금액으로 붙인 줄 (joined) 만
   if(O6){ const c=ctxS('WASTE PAPER , SAMPLE ONP','24 , 49 1 .35'), b=FD.check(c); ok(W(it(b,'fd:iv:goods'))!=='MATCH','붙인 줄이라도 L/C 와 다른 품명 = 一致 아님'); }
 });
 sect('v0.8 (R75) 품명 줄 = 「RECOVERED PAPER …」 도 (WASTE PAPER 와 같은 꼴 · 다른 줄 v0.7 그대로 · 가짜 값만 · 試験 CP)', ()=>{
+  const FD=FDV8;
   let O7=null; try{ O7=new Function('module',require('child_process').execFileSync('git',['-C',path.join(__dirname,'../..'),'show','d96a4ed:fd_bench.html'],{maxBuffer:1<<26}).toString('utf8').match(/<script id="fd-core">([\s\S]*?)<\/script>/)[1]+';return FD;')(undefined); }catch(e){}
   ok(!!O7&&O7.VERSION==='0.7','옛 판 v0.7 (git d96a4ed) 를 읽음');
   const ctxR=(g,pg2)=>({iv:IV, files:[{name:IV+'_.pdf', modified:'2026-11-05T01:00:00Z', pages:[pg(1,ivLines({grade:g})),pg(2,plLines().map(l=>/^1 WASTE PAPER SAMPLE OCC/.test(l)?'1 '+(pg2||g)+' TSTU2699001 SEAL2699 117 119.47 119.47 45GP':l)),pg(3,beneLines)]}, {name:IV+'_DRAFT.pdf', pages:[pg(1,blLines)]}], lc:null, lcText:'', meta:{country:'SAMPLELAND', blDate:'2026-11-05'}, today:'2026-11-10'});
@@ -257,6 +263,57 @@ sect('v0.8 (R75) 품명 줄 = 「RECOVERED PAPER …」 도 (WASTE PAPER 와 같
     ok(NV(FD.check(Object.assign(ctxR('WASTE PAPER SAMPLE OCC'),{lc:LC()})))===NV(O7.check(Object.assign(ctxR('WASTE PAPER SAMPLE OCC'),{lc:LC()}))),'L/C 있는 WASTE PAPER 꼴 = v0.7 와 바이트 같음 (판 번호 밖)'); }
   /* 엄격 그대로 — P/L 품명이 다르면 一致 아님 */
   ok(W(it(FD.check(ctxR(R,'RECOVERED PAPER SAMPLE KOCC')),'fd:pl:goods'))!=='MATCH','P/L 의 품명이 다르면 (JONP ↔ KOCC) 一致 아님 (느슨해짐 0)');
+});
+sect('v0.9 (R96I · D-80) 保険 「文言」 fd:ins:wording — L/C 46A 의 ICC 판 · CLAIM PAYABLE 이 보험증에 글자 그대로 (가짜 값만 · 試験 CP)', ()=>{
+  const SEP='='.repeat(40), LT=ins46=>['ISSUED BY SAMPLE BANK (header)',SEP,'Documentary Credit Number :20','TESTLC2699001','Documents Required :46A','1. SIGNED COMMERCIAL INVOICE IN 3 ORIGINALS','2. PACKING LIST IN 3 COPIES'].concat(ins46,['4. BENEFICIARY\'S CERTIFICATE','Additional Conditions :47A','ALL DOCUMENTS MUST SHOW THIS CREDIT NUMBER.']).join('\n');
+  const I1=['3. FULL SET OF INSURANCE POLICY FOR 110 PERCENT OF INVOICE VALUE BLANK ENDORSED, COVERING','INSTITUTE CARGO CLAUSES (A) (ICC 2009), SHOWING CLAIM PAYABLE IN THE CURRENCY OF CREDIT BY A','NAMED AGENT IN SAMPLELAND (WITH NAME AND ADDRESS).'];
+  const L1=LT(I1), r46=FD.insLc46(L1,[]);
+  ok(r46.ok&&r46.how==='num'&&/^FULL SET OF INSURANCE/.test(r46.chunk)&&!/BENEFICIARY/.test(r46.chunk),'46A 보험 항목 = 번호 3 한 덩어리 (번호 · 다른 항목 뺌)',r46);
+  eq(FD.insWordTargets(r46.chunk).map(x=>[x.kind,x.text]),[['icc','(ICC 2009)'],['claim','CLAIM PAYABLE IN THE CURRENCY OF CREDIT']],'대상 = ICC 판 「(ICC 2009)」 + 「CLAIM PAYABLE IN THE CURRENCY OF CREDIT」 (BY … AGENT 앞까지)');
+  const rd={is_insurance:true, currency:'USD', amount:'26,940.49', conditions:'INSTITUTE CARGO CLAUSES (A)', exclusions:'', vessel:'SAMPLE STAR 2699S', sailing:'NOV. 05, 2026', voyage_from:'TOKYO, JAPAN', voyage_to:'SAMPLE PORT, SAMPLELAND',
+    claims_payable_at:'DESTINATION', claims_currency:'', agent:'SAMPLE SURVEY CO., SAMPLE CITY, SAMPLELAND', assured:'SAMPLE EXPORT CORPORATION', originals:'', remarks:'L/C NO. TESTLC2699001 IN THE CURRENCY OF CREDIT TO SAMPLE WAREHOUSE'};
+  const ins=(a,b)=>({schema:'fd_ins_ai/1', sha256:'0'.repeat(64), by:'TB_AI', pages:[14], reads:[Object.assign({},rd,a||{}),Object.assign({},rd,b||a||{})]});
+  /* ① 실제 상위 꼴 2 가지 (재현) — 版 없음 · CLAIM PAYABLE 문 없음 = 相違 2 */
+  const w1=FD.insWording({lcText:L1, insAi:ins()});
+  eq([w1.st, w1.rows.map(r=>r.kind+':'+r.st)],['DIFF',['icc:DIFF','claim:DIFF']],'보험증 「INSTITUTE CARGO CLAUSES (A)」 만 · 「IN THE CURRENCY OF CREDIT」 만 = 相違 2 (ICC 판 · CLAIM PAYABLE)');
+  ok(/ICC の版の表記がない/.test(w1.rows[0].why)&&/保険証に L\/C の文言がない/.test(w1.rows[1].why)&&/INSTITUTE CARGO CLAUSES/.test(w1.rows[0].got),'이유 = 빠진 문 · got = 보험증의 가장 가까운 글',w1.rows);
+  /* ② L/C 대로 다시 낸 보험증 = 一致 */
+  const fixed={conditions:'INSTITUTE CARGO CLAUSES (A)', remarks:'COVERING INSTITUTE CARGO CLAUSES A (ICC 2009) SHOWING CLAIM PAYABLE IN THE CURRENCY OF CREDIT BY SAMPLE AGENT'};
+  eq(FD.insWording({lcText:L1, insAi:ins(fixed)}).st,'MATCH','L/C 문언이 그대로 있는 보험증 = 一致 (거짓 ✗ 0)');
+  eq(FD.insWording({lcText:L1, insAi:ins({remarks:fixed.remarks.toLowerCase().replace(/ /g,'\n ')})}).st,'MATCH','공백 · 줄바꿈 · 대소문자만 다름 = 一致');
+  eq(FD.insWording({lcText:L1, insAi:ins({remarks:fixed.remarks.replace('CLAIM PAYABLE','CLAIMS PAYABLE')})}).rows[1].st,'DIFF','낱말 다름 (CLAIM → CLAIMS) = 相違 (엄격 · 낱말 · 기호 그대로)');
+  /* ③ 판 표기 */
+  eq(FD.insWording({lcText:L1, insAi:ins({conditions:'INSTITUTE CARGO CLAUSES (A) 1/1/09', remarks:'CLAIM PAYABLE IN THE CURRENCY OF CREDIT'})}).rows[0].st,'NOTATION','같은 해 다른 쓰는 법 (1/1/09 ↔ (ICC 2009)) = 注意 (表記)');
+  const w3=FD.insWording({lcText:L1, insAi:ins({conditions:'INSTITUTE CARGO CLAUSES (A) (ICC 1982)', remarks:'CLAIM PAYABLE IN THE CURRENCY OF CREDIT'})});
+  ok(w3.rows[0].st==='DIFF'&&/ICC の版が L\/C と違う/.test(w3.rows[0].why),'다른 해 (ICC 1982) = 相違',w3.rows);
+  const L2=LT(['3. INSURANCE POLICY COVERING INSTITUTE CARGO CLAUSES (A) DATED 1/1/09, CLAIM PAYABLE AT SAMPLE CITY, SAMPLELAND.']);
+  eq(FD.insWordTargets(FD.insLc46(L2,[]).chunk).map(x=>x.text),['1/1/09','CLAIM PAYABLE AT SAMPLE CITY, SAMPLELAND'],'「1/1/09」 꼴 · 「CLAIM PAYABLE AT 도시, 나라」 (끝 마침표 뺌)');
+  /* ④ 읽지 못함 = 読取確認 (✓ 0) */
+  const w4=FD.insWording({lcText:L1});
+  ok(w4.st==='READ_CHECK'&&w4.rows.every(r=>r.st==='READ_CHECK'),'보험증 글자 · AI 판독 없음 = 読取確認',w4);
+  eq(FD.insWording({lcText:L1, insAi:ins(fixed,{})}).rows.map(r=>r.st),['READ_CHECK','READ_CHECK'],'AI 2 회 중 1 회만 있음 = 読取確認');
+  eq(FD.insWording({lcText:L1, insAi:{schema:'fd_ins_ai/1', reads:[rd]}}).st,'READ_CHECK','AI 1 회뿐 = 読取確認');
+  eq(FD.insWording({lcText:'no separator\n:46A: INSURANCE COVERING (ICC 2009)'}).err,'raw','L/C 원문 (구분선 아래) 없음 = 読取確認 (raw)');
+  eq(FD.insWording({lcText:LT(['3. INSURANCE POLICY FOR 110 PERCENT COVERING ALL RISKS.']), insAi:ins()}).st,'NA','ICC 판 · CLAIM PAYABLE 지정 없음 = 対象外');
+  eq(FD.insWording({lcText:LT(['3. INSURANCE POLICY FOR 110 PERCENT COVERING ALL RISKS.'])}).st,'NA','지정 없음 = 보험증 없어도 対象外');
+  /* ⑤ 글자층 보험증 — 인쇄 약관 「(A), (B) OR (C) 1/1/63, 1/1/82 OR 1/1/09 RESPECTIVELY」 로 판을 맞추지 않음 */
+  const TL='MARINE CARGO POLICY AMOUNT INSURED USD 26,940.49 CONDITIONS INSTITUTE CARGO CLAUSES (A) IN CASE THE NOTATION IS (A), (B) OR (C) 1/1/63, 1/1/82 OR 1/1/09 RESPECTIVELY. CLAIMS PAYABLE AT DESTINATION';
+  const L3=LT(['3. INSURANCE POLICY COVERING INSTITUTE CARGO CLAUSES (A) 1/1/09 CLAIM PAYABLE AT SAMPLE CITY.']);
+  eq(FD.insWording({lcText:L3, insText:TL}).rows[0].st,'DIFF','약관의 판 목록 (1/1/63, 1/1/82 OR 1/1/09) = 판 지정 아님 → 相違');
+  eq(FD.insWording({lcText:L3, insText:TL+' INSTITUTE CARGO CLAUSES (A) 1/1/09 CLAIM PAYABLE AT SAMPLE CITY.'}).st,'MATCH','글자층에 L/C 문언 그대로 = 一致');
+  eq(FD.insBoiler('X (ICC 1982) OR (ICC 2009) Y 1/1/09 Z').replace(/\s+/g,' '),'X Y 1/1/09 Z','insBoiler = 판 2 개 이상 이어진 목록만 뗌 (1 개 = 그대로)');
+  /* ⑥ AI = 欄 값만 (인쇄 「CLAIMS PAYABLE AT」 머리 없음) · 장소 낱말이 2 회 모두 그 欄 = 読取確認 · 통화만 지정 = 相違 그대로 */
+  const L4=LT(['3. INSURANCE POLICY COVERING INSTITUTE CARGO CLAUSES (A) (ICC 2009) CLAIMS PAYABLE AT SAMPLECITY IN SAMPLELAND.']);
+  const w6=FD.insWording({lcText:L4, insAi:ins({conditions:'INSTITUTE CARGO CLAUSES (A) (ICC 2009)', claims_payable_at:'SAMPLECITY, SAMPLELAND', remarks:''})});
+  ok(w6.rows[1].st==='READ_CHECK'&&/目で確認/.test(w6.rows[1].why),'AI 欄 값에 장소 낱말 (SAMPLECITY · SAMPLELAND) = 読取確認 (✓ 0 · ✗ 0)',w6.rows);
+  eq(FD.insWording({lcText:L4, insAi:ins({conditions:'INSTITUTE CARGO CLAUSES (A) (ICC 2009)', claims_payable_at:'DESTINATION', remarks:''})}).rows[1].st,'DIFF','欄 = DESTINATION (장소 낱말 없음) = 相違');
+  /* ⑦ 書類ツール 이 자른 덩어리 (chunk) 를 받으면 그것 · check() 의 試験 항목 */
+  eq(FD.insWording({chunk:I1.join(' ').replace(/^3\. /,''), insAi:ins()}).st,'DIFF','chunk 받음 = 같은 판정');
+  const R=FD.check({iv:IV, files:files(), lc:LC(), lcText:L1, insAi:ins(), meta:{country:'SAMPLELAND', blDate:'2026-11-05'}, today:'2026-11-10'}), x=it(R,'fd:ins:wording');
+  ok(x.trial&&x.would==='DIFF'&&x.group==='保険'&&/ICC 2009/.test(x.expected),'check() 의 fd:ins:wording = 試験 · would 相違',x);
+  const R2=FD.check({iv:IV, files:files(), lc:LC(), lcText:L1, insAi:ins(), meta:{country:'SAMPLELAND'}, today:'2026-11-10', cp:{rows:[]}});
+  ok(!R2.items.some(i=>i.key==='fd:ins:wording'),'마스터 줄 없음 (cp rows 있음) = 항목 안 나옴 (지금 규칙 그대로)');
+  eq(W(it(FD.check({iv:IV, files:files(), lc:LC({docs_46A:LC().docs_46A.filter(d=>d.doc_type!=='INS')}), lcText:L1, insAi:ins(), today:'2026-11-10'}),'fd:ins:wording')),'NA','46A 에 보험 없음 = 対象外');
 });
 sect('가짜 데이터 (시험 파일에 실제 거래 값 0)', ()=>{
   const me=fs.readFileSync(__filename,'utf8'); ok(!/\b(LRS-\d{4}[A-Z]{1,3}\d|N[A-Z]{1,3}\d{4}-\d{2})\b/.test(me.replace(/NTST2699-01/g,'')),'실제 모양의 계약 · Invoice 번호 0');
