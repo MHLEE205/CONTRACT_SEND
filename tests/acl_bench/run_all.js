@@ -68,7 +68,10 @@ node('v0.26 (지시서 R54 · 결정 D-35 ① 컨테이너 표의 행 시작 = �
 { let v28=null; try{ v28=cp.execFileSync('git',['show','a09478d:acl_bench.html'],{cwd:__dirname,encoding:'utf8',maxBuffer:1<<26}); }catch(e){}   /* v0.29 (R69): v0.28 의 시험 = v0.28 판 (git a09478d) 으로 */
   const f28=v28?path.join(require('os').tmpdir(),'acl_v0_28_'+process.pid+'.html'):html; if(v28) fs.writeFileSync(f28,v28);
   node('v0.28 (지시서 R57 · 규칙 6 주석 안의 실제 씰 번호 → 꼴 글자 · 옛 판 v0.27 과 주석 뺀 엔진 같음 · 판정 바뀜 0)','v28.js',[f28],/v28 pass \d+ fail \d+/); }
-node('v0.29 (지시서 R69 · 결정 #58 D-39 ① · 규칙 6 주석 안의 실제 Invoice 번호 → 가짜 꼴 · 옛 판 v0.28 과 주석 뺀 엔진 같음 · 판정 바뀜 0)','v29.js',[html],/v29 pass \d+ fail \d+/);
+{ let v29=null; try{ v29=cp.execFileSync('git',['show','d96a4ed:acl_bench.html'],{cwd:__dirname,encoding:'utf8',maxBuffer:1<<26}); }catch(e){}   /* v0.30 (R96D): v0.29 의 시험 = v0.29 판 (git d96a4ed) 으로 */
+  const f29=v29?path.join(require('os').tmpdir(),'acl_v0_29_'+process.pid+'.html'):html; if(v29) fs.writeFileSync(f29,v29);
+  node('v0.29 (지시서 R69 · 결정 #58 D-39 ① · 규칙 6 주석 안의 실제 Invoice 번호 → 가짜 꼴 · 옛 판 v0.28 과 주석 뺀 엔진 같음 · 판정 바뀜 0)','v29.js',[f29],/v29 pass \d+ fail \d+/); }
+node('v0.30 (지시서 R96D · 결정 #84 D-67 (나) Master B/L — COMPASS = その船会社の SCAC 4 字 + ACL の値 の時だけ 表記差 · 別の番号 · 1 字違い · 別の SCAC · 船会社なし = 相違 그대로 · masterBl 밖 = v0.29 그대로)','v30.js',[html],/v30 pass \d+ fail \d+/);
 node('금지 목록 해시 (지시서 R60 · 결정 #57 ④ 실제 값 금지 목록 = sha16 해시 92 · 옛 목록 (git a09478d) 의 값을 모두 잡음 · 가짜 꼴 통과 · 값 출력 0)','real_hash.js',[],/realhash pass \d+ fail \d+/);
 node('lc_read 1.1 (C1 「Amend 칸만 교체」 amend / fill / keep · 46A 삭제 · 訂正前 버림 · 파생 칸 · since · C3 UNCHANGED のみ · Amend 없는 판독 = e18253a)','lc_merge.js',[],/lcmerge pass \d+ fail \d+/);
 node('lc_read 1.3 (R32W2 — 合わせ直しで 直した欄に付いたもの (要件の行 expect · quote · 条項) も一緒 · .md = renderMd + reqMd まるごと · remergeCheck 古い値が残れば書かない) / 1.2 (R32 — Amend が 元のタグ :31D: · :46A: · :47A: (REPLACE · ADD) も対象 · :31E: は今と同じ · UNCHANGED = 変えない · 31D · 44C = Amend 原文の日付 · 反映できない欄 amend_unapplied · remergeRecord (AI 0) · Amend なし = 変化 0)','lc_read12.js',[],/lcread12 pass \d+ fail \d+/);

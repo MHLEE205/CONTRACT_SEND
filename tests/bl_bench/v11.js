@@ -11,7 +11,8 @@ const BL=load(H); BL.useEngine(ACL);
 let OLD=null; try{ OLD=load(cp.execSync('git show 2a6c0d0:bl_bench.html',{cwd:path.join(__dirname,'../..'),encoding:'utf8',maxBuffer:1<<26})); OLD.useEngine(ACL); }catch(e){}
 const F=require('./fixtures');
 
-ok(['0.11','0.12'].indexOf(BL.VERSION)>=0&&/version:'0\.1[12]'/.test(H),'version 0.11 이상 (bl-core · LEENAI.init · v0.12 = R92 原本の通数)');
+ok(['0.11','0.12','0.13'].indexOf(BL.VERSION)>=0&&/version:'0\.1[123]'/.test(H),'version 0.11 이상 (bl-core · LEENAI.init · v0.12 = R92 原本の通数 · v0.13 = R96D Consignee R1 없앰)');
+const V13=BL.VERSION>='0.13';   /* v0.13 (R96D · 決定 #79): Consignee 「**」 = ovfCont (2 つから) · R1 없음 → ⑦ ⑧ 의 Consignee 기대는 v13.js */
 ok(typeof BL.ovfCont==='function'&&BL.OVF_MIN===3,'ovfCont · OVF_MIN = 3');
 
 /* 가짜 Draft 줄 (linesOf と同じ形 {p,x,y,t} · y = 上から) */
@@ -86,14 +87,16 @@ ok(!/欄の最後の/.test(res(B,'Consignee bank').note),'⑥ Consignee 続き�
 /* ⑦ 「**」 (2 개) — 새 규칙 밖 (OVF_MIN 3) · Consignee 는 옛 R1 그대로 (v0.10 과 같은 결과) */
 const R1={cons:['TO THE ORDER OF SAMPLE BANK **'], desc:['** NORTH BRANCH']};
 B=run(draft(R1));
-ok(!/欄の最後の/.test(res(B,'Consignee bank').note),'⑦ 「**」 = 새 함수 안 씀');
-if(OLD) ok(JSON.stringify(res(B,'Consignee bank'))===JSON.stringify(res(run(draft(R1),null,OLD),'Consignee bank')),'⑦ Consignee 「**」 = v0.10 과 같은 결과 (R1 그대로)');
+if(V13) ok(res(B,'Consignee bank').result==='SAME'&&/欄の最後の「\*\*」/.test(res(B,'Consignee bank').note),'⑦ (v0.13) Consignee 「**」 = 엄격 함수 (2 개부터) 로 SAME');
+else ok(!/欄の最後の/.test(res(B,'Consignee bank').note),'⑦ 「**」 = 새 함수 안 씀');
+if(OLD&&!V13) ok(JSON.stringify(res(B,'Consignee bank'))===JSON.stringify(res(run(draft(R1),null,OLD),'Consignee bank')),'⑦ Consignee 「**」 = v0.10 과 같은 결과 (R1 그대로)');
 B=run(draft({ntf:['SAMPLE **'], desc:['** PAPER INDUSTRY CO., LTD']}));
 ok(res(B,'Notify (APPLICANT)').result==='DIFF','⑦ Notify 「**」 = DIFF 그대로 (새 규칙 = 3 개 이상)');
 
 /* ⑧ 회귀 — 3 개 이상 별표가 欄の最後に ない 입력 = v0.10 과 결과 같음 */
 if(OLD){ const cases=[{}, {pod:'CAT LAI PORT, VIETNAM'}, {ntf:['SAMPLE PAPER INDUSTRY CO LTD']}, {ntf:['SAMPLE INDUSTRY']}, R1, {cons:['TO THE ORDER OF SAMPLE BANK'], desc:['** NORTH BRANCH']}, {pod:'TEST HARBOR PORT,**', p2:['**TESTCITY,VIETNAM']}, {ntf:['SAMPLE'], desc:['*** PAPER INDUSTRY CO., LTD']}];
-  let same=0; cases.forEach(c=>{ const a=JSON.stringify(run(draft(c))), b=JSON.stringify(run(draft(c),null,OLD)); if(a===b) same++; else console.log('  diff', JSON.stringify(c)); });
+  const noCons=B=>V13?B.filter(b=>b.item!=='Consignee bank'):B;   /* v0.13: Consignee R1 꼴 2 개 (R1 · 칸 끝 별표 없음) 는 v13.js 에서 */
+  let same=0; cases.forEach(c=>{ const a=JSON.stringify(noCons(run(draft(c)))), b=JSON.stringify(noCons(run(draft(c),null,OLD))); if(a===b) same++; else console.log('  diff', JSON.stringify(c)); });
   ok(same===cases.length,'⑧ 회귀 '+same+'/'+cases.length+' = v0.10 과 같음');
 } else console.log('  (git 2a6c0d0 없음 — 옛 판 비교 건너뜀 · 클론에서 돌릴 것)');
 

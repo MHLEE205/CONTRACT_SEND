@@ -10,7 +10,7 @@ const BL=load(H); BL.useEngine(ACL);
 let OLD=null; try{ OLD=load(cp.execSync('git show 7d1a259:bl_bench.html',{cwd:path.join(__dirname,'../..'),encoding:'utf8',maxBuffer:1<<26}).replace('    useEngine, samePortGroup,','    origRead, useEngine, samePortGroup,')); OLD.useEngine(ACL); }catch(e){}
 const F=require('./fixtures');
 
-ok(BL.VERSION==='0.12'&&/version:'0\.12'/.test(H),'version 0.12 (bl-core · LEENAI.init)');
+ok(['0.12','0.13'].indexOf(BL.VERSION)>=0&&/version:'0\.1[23]'/.test(H),'version 0.12 이상 (bl-core · LEENAI.init · v0.13 = R96D)');
 ok(typeof BL.origRead==='function'&&typeof BL.origTotal12==='function','origRead · origTotal12 내보냄');
 ok(!!OLD&&typeof OLD.origRead==='function','옛 판 7d1a259 읽음');
 

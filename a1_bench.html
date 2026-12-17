@@ -481,9 +481,13 @@ function analyzeLcTexts(baseFiles, amendFiles){
   lc.view=buildLcView(lc);
   return lc;
 }
-/* LC 파일명 → {contract, amend} — 古紙/LC/2026/LRS-{계약}_{LC번호}.pdf · _AMEND{n}.pdf */
+/* LC 파일명 → {contract, amend} — 古紙/LC/2026/LRS-{계약}_{LC번호}.pdf · _AMEND{n}.pdf
+   v0.15 (D-00 R96D · 결정 #78 D-57 ③ (가) · #69): 電文の保管 「{契約}_{L/C}_MT799_{n}.pdf」 (と これからの _MT{nnn}_{n}) = 本 L/C でも Amend でもない → null (読まない · 書類ツール lcOrigOf (R84B) と同じ 1 つの規則 LC_MSG_FILE) */
+var LC_MSG_FILE=/_MT\d{3}_\d+\.pdf$/i;
+function lcMsgFile(name){ var n=String(name||''), m=n.match(/^([^_]+)_.+_MT(\d{3})_(\d+)\.pdf$/i); if(!m||!LC_MSG_FILE.test(n)) return null; var c=m[1].trim().toUpperCase(); return parseContractNo(c)?{contract:c, mt:m[2], n:+m[3]}:null; }
 function parseLcFileName(name){
   var n=String(name||''); if(!/\.pdf$/i.test(n)) return null;
+  if(LC_MSG_FILE.test(n)) return null;   /* v0.15 (R96D): 電文の保管 = L/C の一覧に入れない */
   var stem=n.replace(/\.pdf$/i,''), i=stem.indexOf('_'); if(i<=0) return null;
   var contract=stem.slice(0,i).trim().toUpperCase(); if(!parseContractNo(contract)) return null;
   var am=stem.match(/_AMEND\s*(\d+)/i);
@@ -895,7 +899,7 @@ return {lcSections:lcSections, lcSectionText:lcSectionText, LC_SEC_TAGS:LC_SEC_T
   PRACTICES:PRACTICES, CATALOG_SUMMARY:CATALOG_SUMMARY, normV:normV, judgeField:judgeField, ungroundedNumbers:ungroundedNumbers,
   parseContractNo:parseContractNo, isEarlier:isEarlier, pickPriors:pickPriors, hexToHash:hexToHash, parseSwiftMessages:parseSwiftMessages,
   orderMessages:orderMessages, splitClauses:splitClauses, mergeTags:mergeTags, findForwarding:findForwarding, bankKeyOf:bankKeyOf, lcNoOf:lcNoOf,
-  applyAmends:applyAmends, analyzeLcTexts:analyzeLcTexts, parseLcFileName:parseLcFileName, groupOf:groupOf, pickPilot:pickPilot,
+  applyAmends:applyAmends, analyzeLcTexts:analyzeLcTexts, parseLcFileName:parseLcFileName, LC_MSG_FILE:LC_MSG_FILE, lcMsgFile:lcMsgFile, groupOf:groupOf, pickPilot:pickPilot,
   extractJson:extractJson, accuracy:accuracy, toCsv:toCsv, SWIFT_TAGS:SWIFT_TAGS,
   R2_ITEMS:R2_ITEMS, readNorm:readNorm, wordsOf:wordsOf, fieldLcCheck:fieldLcCheck, FIELD_LC_MAP:FIELD_LC_MAP, WORD_SYNONYMS:WORD_SYNONYMS,
   placeholderOnly:placeholderOnly, applyPlaceholderRule:applyPlaceholderRule, formatCheck:formatCheck, clauseKey47A:clauseKey47A, r2ExtractPrompt:r2ExtractPrompt, normQuote:normQuote, quoteCheck:quoteCheck, flattenExtract:flattenExtract, r2Check:r2Check, r2Reconcile:r2Reconcile,
@@ -2551,7 +2555,7 @@ async function buildTargets(){
   S.lcFiles={}; S.fileIssues=[];
   files.forEach(f=>{
     const p=A1C.parseLcFileName(f.name);
-    if(!p){ if(/\.pdf$/i.test(f.name)) S.fileIssues.push({name:f.name,reason:'파일명 해석 불가'}); return; }
+    if(!p){ if(/\.pdf$/i.test(f.name)&&!A1C.lcMsgFile(f.name)) S.fileIssues.push({name:f.name,reason:'파일명 해석 불가'}); return; }   // v0.15 (R96D): 電文の保管 (_MT799_n) = 読まない · 問題でもない
     const g=S.lcFiles[p.contract]=S.lcFiles[p.contract]||{base:[],amends:[]};
     (p.amend?g.amends:g.base).push({name:f.name,amend:p.amend,size:f.size});
   });
@@ -3541,7 +3545,7 @@ function startBench(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'A1 SI推奨精度試験', version:'0.14', date:'2026-11-28',
+  sys:'D-00', name:'A1 SI推奨精度試験', version:'0.15', date:'2026-12-17',
   desc:'契約/LC → S/I 推奨を COMPASS S/I と欄ごとに比較 (読み取り専用・結果は SharePoint へ)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/a1_bench.html',
