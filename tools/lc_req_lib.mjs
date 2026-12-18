@@ -459,3 +459,88 @@ export function reqMd(req){ const L = [];
     L.push(''); }
   L.push('## 条項 (原文)', ''); req.clauses.forEach(c => L.push('- **' + c.key + '**' + (c.label ? ' ' + c.label : '') + ' — ' + c.quote + (c.rows.length ? '' : ' **未配分**')));
   L.push('', FOOTER); return L.join('\n'); }
+
+/* ─── v1.3 (D-00 R96X3 · 決定 #118 · #52 · #20): L/C 原文の 46A · 47A = MT700 + 701 (+702 …) をつなぎ Amend (46B · 47B) を反映 ───
+   規則 = 書類ツール v0.49.6.64 lcSecParts64 · v0.49.6.58 amendOps58 / amendApply58 と同じ (書類ツールから文字どおり移した · 大きい L/C 全部で同じ結果 = 試験)
+   ほかの関数 (v1.2 まで) は 1 字も変えない · 下は 足した関数だけ (純粋 · fs · fetch 0) */
+export const REQ_AMEND_VER = '1.3';
+const LC_SEC_RE13 = /^\s*([A-Z][A-Z0-9 \/&.,'()\-]*?)\s*:(\d{2}[A-Z]?)(?=\s|$)\s*(.*)$/;
+export const LC_CONT13 = ['45A', '46A', '47A', '49G', '49H'];   /* MT701 が続ける欄 */
+export const AMEND13 = { DEL: 'DELETED BY AMENDMENT', SKIP: /^(?:ADD\s+)?ALL\s+OTHER\s+TERMS|REMAIN\s+UNCHANGED\.?$|^BEST\s+REGARDS|^TOS\s*-?\s*IMPORT|^ADD$|^\.$/i };
+/* L/C 原文の欄 (通知書の印刷 「項目名 :45A」 + 次の行から内容) */
+export function lcSections(raw){ const out = []; let cur = null;
+  String(raw || '').replace(/\r\n/g, '\n').split('\n').forEach(line => { if(/^\s*-{2,}\s*Page\s+\d+\s*-{2,}\s*$/i.test(line)) return; const m = line.match(LC_SEC_RE13);
+    if(m && m[1].length >= 3){ cur = {tag: m[2], label: m[1].trim(), lines: m[3].trim() ? [m[3].replace(/\s+$/, '')] : []}; out.push(cur); return; } if(cur) cur.lines.push(line.trim()); });
+  out.forEach(s => { while(s.lines.length && !s.lines[s.lines.length - 1]) s.lines.pop(); s.text = s.lines.join('\n'); delete s.lines; }); return out; }
+/* 「SEQUENCE OF TOTAL :27 n/m」 で 同じ L/C の部分をまとめ 同じ欄を部分の順につなぐ · 部分 1 つ · :27 なし = その欄の最後のもの */
+export function lcSecParts(raw, tag){ const S = lcSections(raw); if(LC_CONT13.indexOf(tag) < 0){ const s = S.filter(x => x.tag === tag); return s.length ? s[s.length - 1].text : ''; }
+  const G = []; let g = null, last = null;
+  S.forEach(x => { if(x.tag === '27'){ const m = String(x.text || '').match(/^\s*(\d{1,2})\s*\/\s*(\d{1,2})\b/); if(!m) return; const k = +m[1], n = +m[2]; let h = null;
+      if(k > 1) for(let i = G.length - 1; i >= 0 && !h; i--) if(G[i].n === n && !G[i].seen[k]) h = G[i];
+      if(!h){ h = {n, seen: {}, t: {}}; G.push(h); } h.seen[k] = 1; h.k = k; g = h; return; }
+    if(x.tag !== tag) return; if(!g){ g = {n: 0, seen: {1: 1}, t: {}, k: 1}; G.push(g); } g.t[g.k] = x.text; last = g; });
+  return last ? Object.keys(last.t).map(Number).sort((a, b) => a - b).map(k => last.t[k]).join('\n') : ''; }
+/* Amend (MT707) の 46B · 47B → {ops:[{op:'set'|'del', n, text}], unk:[読めない文]} */
+export function amendOps(raw, tag){ const out = {ops: [], unk: []}, bt = tag.replace(/A$/, 'B'); if(!/:4[67]B/.test(String(raw || ''))) return out;
+  const esc = tag.replace(/[^0-9A-Z]/g, ''), RE_SET = new RegExp('^UNDER\\s+FIELD\\s+' + esc + '\\b[A-Z ]*?\\bPOINT\\s+(\\d{1,2})\\s*,?\\s*(?:PLEASE\\s+)?AMENDED(?:\\s+TO)?\\s*:?\\s*(.*)$', 'i'),
+    RE_DEL = new RegExp('^(?:PLEASE\\s+)?DELETE\\s+(?:FIELD\\s+)?' + esc + '\\s+POINT\\s+(\\d{1,2})\\s*\\.?$', 'i'), RE_AT = new RegExp('^UNDER\\s+FIELD\\s+' + esc + '\\b[A-Z ]*?\\bPOINT\\s+(\\d{1,2})\\s*\\.?$', 'i');
+  lcSections(raw).filter(x => x.tag === bt).forEach(sec => { const blocks = []; let mode = '', buf = [];
+    String(sec.text || '').split('\n').forEach(l => { const t = l.trim(), m = t.match(/^\/(REPALL|ADD|DELETE)\/$/i); if(m){ if(buf.length) blocks.push({mode, lines: buf}); mode = m[1].toLowerCase(); buf = []; return; } buf.push(t); });
+    if(buf.length) blocks.push({mode, lines: buf});
+    blocks.forEach(b => { let at = null; b.lines.join('\n').split(/(?:^|\n)\.[ \t]*(?=\n|$)/).map(c => c.replace(/\s+/g, ' ').trim()).filter(Boolean).forEach(c => { let m;
+      if((m = c.match(RE_SET))){ const n = +m[1], t = m[2].replace(new RegExp('^' + n + '\\s*[.)]\\s*'), '').trim(); if(t) out.ops.push({op: 'set', n, text: t}); else at = n; return; }
+      if((m = c.match(RE_DEL))){ out.ops.push({op: 'del', n: +m[1]}); return; }
+      if((m = c.match(RE_AT))){ at = +m[1]; return; }
+      if((m = c.match(/^(\d{1,2})\s*[.)]\s*(\S.*)$/)) && (b.mode === 'delete' || b.mode === 'add' || at === +m[1])){ out.ops.push(b.mode === 'delete' ? {op: 'del', n: +m[1]} : {op: 'set', n: +m[1], text: m[2]}); at = null; return; }
+      if(at != null && b.mode !== 'delete'){ out.ops.push({op: 'set', n: at, text: c}); at = null; return; }
+      if(AMEND13.SKIP.test(c)) return; out.unk.push(c.slice(0, 160)); }); }); });
+  return out; }
+/* 元の文 (行) に ops を当てる — 項目 = 行の頭の 「n.」 「n)」 · 変更 = 差し替え · 削除 = 「n. DELETED BY AMENDMENT」 · 無い番号の変更 = 後ろに足す */
+export function amendApply(text, ops){ if(!ops || !ops.length) return text; const head = [], items = []; let cur = null;
+  String(text || '').split('\n').forEach(l => { const m = l.match(/^\s*(\d{1,2})\s*[.)]\s*/); if(m){ cur = {n: +m[1], lines: [l]}; items.push(cur); return; } if(cur) cur.lines.push(l); else head.push(l); });
+  ops.forEach(o => { const it = items.find(x => x.n === o.n), line = o.n + '. ' + (o.op === 'del' ? AMEND13.DEL : o.text); if(it) it.lines = [line]; else items.push({n: o.n, lines: [line]}); });
+  items.sort((a, b) => a.n - b.n); return head.concat(...items.map(x => x.lines)).join('\n'); }
+/* 46A · 47A = 部分をつなぎ Amend を当てたもの (書類ツール lcSec と同じ) · ほかの欄 = lcSecParts */
+export function lcSecAmended(raw, tag){ const t = lcSecParts(raw, tag); return (tag === '46A' || tag === '47A') && t ? amendApply(t, amendOps(raw, tag).ops) : t; }
+/* 項目番号 → 文 (行の頭の 「n.」 「n)」 · 番号なし = 0) */
+export function lcPoints(text){ const P = {}; let cur = 0;
+  String(text || '').split('\n').forEach(l => { const m = l.match(/^\s*(\d{1,2})\s*[.)]\s*/); if(m) cur = +m[1]; P[cur] = (P[cur] ? P[cur] + '\n' : '') + l; }); return P; }
+/* 要件の行の条項番号 「46A-3」 「47A-22b」 → {tag, n} */
+const srcPoint = s => { const m = String(s || '').match(/^(46A|47A)-(\d+)[a-z]?$/); return m ? {tag: m[1], n: +m[2]} : null; };
+/* _READ の doc_requirements ↔ 原文 (つないだ · Amend 反映) の 46A · 47A — 行ごとに
+     ok    = 引用がその番号の項目にある (Amend 後)
+     stale = 引用が Amend 後の原文に無く Amend 前の原文にある (Amend で消えた · 変わった文) → 外す
+     ghost = その番号の項目が原文に無い (判読が 「+」 の小項目に番号を付けた等) · 引用は 原文の別の項目にあり 同じ引用の ok の行が別にある → 外す (重なり)
+     amend = 番号 0 (Amend の文から作った行) · 引用が Amend 後の原文にある = 残す / 無い + 参考 (info) = Amend の指示文 → 外す
+     keep  = 判断できない (原文を読めない · 引用がどこにも無い 等) → 残す (黙って消さない)
+   原文 46A · 47A が読めない (空) = その欄の行は全部 keep */
+export function reqAmendAudit(req, raw){ const out = [], A = {}, B = {}, PA = {};
+  ['46A', '47A'].forEach(t => { A[t] = lcSecAmended(raw, t); B[t] = lcSecParts(raw, t); PA[t] = lcPoints(A[t]); });
+  const rows = (req && req.rows) || [], okQ = {};
+  rows.forEach(r => { const p = srcPoint(r.source); if(!p || !A[p.tag] || !p.n) return; const it = PA[p.tag][p.n]; if(it && quoteIn(r.quote, it)) (okQ[p.tag] = okQ[p.tag] || []).push(compact(r.quote)); });
+  const coveredBy = (tag, q) => { const c = compact(q); return (okQ[tag] || []).some(x => x.indexOf(c) >= 0); };
+  rows.forEach(r => { const p = srcPoint(r.source); let v = 'keep', why = '';
+    if(!p){ v = 'na'; }
+    else if(!A[p.tag]){ v = 'keep'; why = '原文の ' + p.tag + ' を読めない'; }
+    else if(p.n === 0){ if(quoteIn(r.quote, A[p.tag])){ v = 'amend'; why = 'Amend の文 · 反映後の原文にある'; } else if(r.check === 'info' && !quoteIn(r.quote, B[p.tag])){ v = 'drop'; why = 'Amend の指示文 (反映後の原文に無い · 参考の行)'; } else { v = 'keep'; why = '番号なし · 原文に引用なし'; } }
+    else { const it = PA[p.tag][p.n];
+      if(it && quoteIn(r.quote, it)){ v = 'ok'; }
+      else if(!quoteIn(r.quote, A[p.tag]) && quoteIn(r.quote, B[p.tag])){ v = 'drop'; why = 'Amend で消えた · 変わった文 (Amend 前の原文だけにある)'; }
+      else if(!it && quoteIn(r.quote, A[p.tag]) && coveredBy(p.tag, r.quote)){ v = 'drop'; why = p.tag + '-' + p.n + ' は原文に無い番号 · 同じ引用の行が正しい番号にある'; }
+      else { v = 'keep'; why = it ? '引用がその番号の項目に無い (判断しない)' : '原文に無い番号 · 同じ引用の正しい行が無い (判断しない)'; } }
+    out.push({id: r.id, source: r.source, v, why}); });
+  return {rows: out, drop: out.filter(x => x.v === 'drop').map(x => x.id), amended: ['46A', '47A'].filter(t => A[t] !== B[t]), read: {'46A': !!A['46A'], '47A': !!A['47A']}}; }
+/* 外す行を doc_requirements から外す (消さない · dropped に理由と一緒に残す) · 条項 · 書類ごと · 配分率 も合わせる · 変わらなければ null */
+export function reqAmendClean(req, rec, raw, now){ const au = reqAmendAudit(req, raw); if(!au.drop.length) return null;
+  const q = JSON.parse(JSON.stringify(req)), gone = new Set(au.drop), why = Object.fromEntries(au.rows.map(x => [x.id, x.why]));
+  q.dropped = (q.dropped || []).concat(q.rows.filter(r => gone.has(r.id)).map(r => Object.assign({}, r, {dropped_why: why[r.id], dropped_at: now || null, dropped_by: 'lc_req_lib ' + REQ_AMEND_VER + ' reqAmendClean'})));
+  q.rows = q.rows.filter(r => !gone.has(r.id));
+  const kept = new Set(q.rows.map(r => r.id)), ghostCl = [];
+  q.clauses = (q.clauses || []).filter(c => { const had = (c.rows || []).length; c.rows = (c.rows || []).filter(id => kept.has(id)); if(had && !c.rows.length){ ghostCl.push(c.key); return false; } return true; });
+  const counted = q.clauses.filter(c => c.quote), un = counted.filter(c => !c.rows.length).map(c => c.key);
+  q.coverage = {total: counted.length, assigned: counted.length - un.length, rate: counted.length ? Math.round((counted.length - un.length) / counted.length * 1000) / 10 : 100, unassigned: un};
+  q.unclear = (q.unclear || []).filter(id => kept.has(id));
+  q.by_doc = byDoc(q.rows, rec || {}, q.clauses);
+  q.done = q.coverage.rate === 100;
+  q.amend_clean = {lib: 'lc_req_lib ' + REQ_AMEND_VER, at: now || null, dropped: au.drop, clauses_dropped: ghostCl, amended: au.amended};
+  return q; }

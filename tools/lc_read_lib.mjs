@@ -479,3 +479,25 @@ export function renderMd(r){
   return L.join('\n');
 }
 export function indexRow(r){ return {contract:r.contract, lc_no:r.lc_no, version:r.version, created_at:r.created_at, checks:(r.checks||[]).length, image:!!r.image, amends:(r.source.amends||[]).length}; }
+
+/* ─── 1.5 (D-00 R96X3 · 決定 #118 · #52 · #20): Amend · MT701 を反映した原文で 要件 (doc_requirements) の行を整える (AI 0) ───
+   LC_READ_VER (1.4) と ほかの関数は 1 字も変えない (合わせ · 合わせ直し · 日付の読み直しの出力 = 前とバイト同じ) · 足した関数だけ
+   amendCleanFiles(cur, lcText, {Q: lc_req_lib, now, prevMd}) → {rec, md, check} (外す行なし = null)
+     rec = cur の doc_requirements だけ Q.reqAmendClean の結果 (外した行 = dropped に理由と残す) · version +1 · ほかの欄 = cur とバイト同じ
+     md  = renderMd(rec) + '\n\n' + Q.reqMd(要件) (remergeFiles と同じ作り方)
+     check = 変わった所が doc_requirements · version だけか · 行の数 = 前 − 外した数 · 外した行の id が rows · by_doc · clauses に残っていないか */
+export const LC_READ_AMEND_VER = '1.5';
+export function amendCleanFiles(cur, lcText, ctx){ const {Q, now} = ctx||{}; if(!cur||!cur.doc_requirements||!Q||!Q.reqAmendClean) return null;
+  const {raw} = splitLcText(lcText), src = raw || lcText;
+  const q = Q.reqAmendClean(cur.doc_requirements, cur, src, now); if(!q) return null;
+  const rec = clone(cur); rec.doc_requirements = q; rec.version = (+cur.version||1)+1;
+  const md = renderMd(rec)+'\n\n'+Q.reqMd(q);
+  const problems = [], gone = new Set(q.amend_clean.dropped);
+  const strip = o => JSON.stringify(Object.assign({}, o, {doc_requirements:null, version:null}));
+  if(strip(cur)!==strip(rec)) problems.push('doc_requirements · version の外が変わった');
+  if(q.rows.length !== cur.doc_requirements.rows.length - gone.size) problems.push('行の数が合わない');
+  if(q.rows.some(r=>gone.has(r.id))) problems.push('外した行が rows に残る');
+  if(Object.values(q.by_doc||{}).some(a=>a.some(x=>gone.has(String(x).split(':')[0])))) problems.push('外した行が by_doc に残る');
+  if((q.clauses||[]).some(c=>(c.rows||[]).some(id=>gone.has(id)))) problems.push('外した行が clauses に残る');
+  if((q.dropped||[]).length < gone.size) problems.push('dropped に残っていない');
+  return {rec, md, check:{ok:!problems.length, problems, dropped:[...gone], clauses_dropped:q.amend_clean.clauses_dropped}}; }
