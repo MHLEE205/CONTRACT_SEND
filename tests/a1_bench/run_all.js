@@ -30,6 +30,7 @@ node('unit_v012.js',[html],'② 단위 v0.12 (S/I ルールマスター 4규칙 
 node('unit_v013.js',[html],'② 단위 v0.13 (L/C 原文の欄 lcSections · 組立 규칙 R1 ~ R8 · 支払期限 N72 · 組立 입력에 L/C 原文)');
 node('unit_v014.js',[html],'② 단위 v0.14 (N76 Notify = 46A · 37-Q1 줄 위치 · 37-Q3 번호 · N78 수익자 증명 · L4 過去の修正 · 37-Q6 画像 L/C 転記)');
 node('unit_v015.js',[html],'② 단위 v0.15 (R96D · 電文の保管 _MT799_n = 本 L/C · Amend に数えない · a1-app 一覧 · lc_read_one)');
+node('unit_v016.js',[html],'② 단위 v0.16 (R96X5 · M-135 · L/C 原文の欄 MT700 + 701 = :27 で同じ電文 → 45A · 46A · 47A つなぐ (ラベルなし) · MT707 = (Amend n) そのまま · :27 なし = v0.15 とバイト同じ · lcSecParts と同じ)');
 // legacy (v0.3 ~ v0.5, 집 Mac 에서 옮김 · 가짜 데이터) — 2026-11-16
 node('legacy_v03_v05_unit.js',[html],'② legacy 단위 v0.3~v0.5 (154)');
 node('legacy_v03_v05_pdf.js',[html],'② legacy PDF 0 복원 · NET/SET (합성 PDF)');

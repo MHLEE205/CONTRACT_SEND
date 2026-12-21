@@ -15,4 +15,4 @@ if(fn){ const ctx={console, A1_DEFAULT_MODEL:'m', SYS:'s', b64:async()=> 'AAA', 
   vm.createContext(ctx); vm.runInContext(fn[0]+';this.f=transcribeImageLc;',ctx);
   (async()=>{ const r=await ctx.f({no:'TEST01'},{_base:[{image:true,file:{}}],_amends:[]},{r2Model:'m'},1); ok('画像 L/C → 転記 글자 (LC_TEXT_START … END) · PDF 를 document 로',r.text===':20: TESTLC9'&&ctx.body.messages[0].content[0].type==='document'&&r.calls[0].step==='transcribe');
     const r0=await ctx.f({no:'TEST01'},{_base:[{image:false}],_amends:[]},{},1); ok('글자 있는 L/C = 호출 0',r0.text===''&&!r0.calls.length);
-    ok('버전 0.14 이상 (v0.15 = R96D)',/version:'0\.1[45]'/.test(html)); console.log(`\nunit_v014 pass ${pass} fail ${fail}`); process.exitCode=fail?1:0; })(); }
+    ok('버전 0.14 이상 (v0.15 = R96D · v0.16 = R96X5)',/version:'0\.1[456]'/.test(html)); console.log(`\nunit_v014 pass ${pass} fail ${fail}`); process.exitCode=fail?1:0; })(); }
