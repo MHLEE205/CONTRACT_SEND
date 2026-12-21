@@ -10,9 +10,11 @@ const load=h=>{ const ctx={console}; vm.createContext(ctx); vm.runInContext(sc(h
 const A1C=load(html); let pass=0,fail=0; const J=x=>JSON.stringify(x);
 const eq=(n,g,e)=>{ if(J(g)===J(e)){pass++;console.log('PASS',n);} else {fail++;console.log('FAIL',n,'\n   got',J(g),'\n   exp',J(e));} };
 const ok=(n,c,i)=>{ if(c){pass++;console.log('PASS',n);} else {fail++;console.log('FAIL',n,i===undefined?'':J(i).slice(0,400));} };
+/* v0.18 (R96J6 · M-157) 뒤: (b)-1 · (c) (v0.17 의 바뀐 곳 한정 · 읽지 못하는 46B = v0.16 와 같음) = v0.17 판 (e4ae38a) 으로 · 기능 시험 (a) · (b)-2 ~ 4 · (d) = 지금 판 그대로 */
+let H17=html; if(!/version:'0\.17'/.test(html)){ try{ H17=cp.execFileSync('git',['show','e4ae38a:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){ H17=''; } }
 let OLD=''; try{ OLD=cp.execFileSync('git',['show','cf20d7c:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){}
 
-ok('버전 0.17 · 1 곳',/version:'0\.17'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
+ok('버전 0.17 · 1 곳 (v0.18 = R96J6)',/version:'0\.1[78]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
 ok('푸터 ✦',/✦ Powered by LEENAI Automation System/.test(html));
 
 /* 가짜 L/C — 46A 5 · 47A 5 · Amend 46B (1 바꿈 · 4 지움) · 47B (/DELETE/ 5 · /ADD/ 5) — DOC_TOOL tests/v49658.js 와 같은 꼴 */
@@ -48,17 +50,17 @@ ok('(a)-8 700 + 701 + 707 47B = 이음 (1 ~ 5) 에 반영 · 원문 47A 도 이�
 eq('(a)-9 같은 입력 = 같은 출력',A1C.lcSectionText(LC),T);
 
 console.log('(b) 반영 없음 = v0.16 (cf20d7c) 와 바이트 같음');
-if(OLD){ const O=load(OLD);
+if(OLD&&H17){ const O=load(OLD), A17=load(H17);
   const same=[LC0, LCU, LC0+'\n'+AMD.slice(0,3).join('\n'), MT700.concat(MT701).join('\n'), BASE.concat([' AMENDMENT',' DOCUMENTS REQUIRED            :46A','  1. INVOICE IN DUPLICATE']).join('\n'), ''];
-  ok('(b)-1 46B · 47B 없음 · 읽지 못하는 46B (unk 만) · 701 이음 · :27 없는 46A Amend · 빈 글자 '+same.length+' 꼴 = v0.16 와 같음',same.every(r=>O.lcSectionText(r)===A1C.lcSectionText(r)&&O.lcSectionText(r,['46A','47A'])===A1C.lcSectionText(r,['46A','47A'])));
+  ok('(b)-1 46B · 47B 없음 · 읽지 못하는 46B (unk 만) · 701 이음 · :27 없는 46A Amend · 빈 글자 '+same.length+' 꼴 = v0.16 와 같음',same.every(r=>O.lcSectionText(r)===A17.lcSectionText(r)&&O.lcSectionText(r,['46A','47A'])===A17.lcSectionText(r,['46A','47A'])));
   eq('(b)-2 읽지 못하는 46B = ops 0 · unk 1 (반영 안 함 · 엔진과 같음)',(A1C.amendOps17?[A1C.amendOps17(LCU,'46A').ops.length,A1C.amendOps17(LCU,'46A').unk.length]:null),[0,1]);
   ok('(b)-3 되돌림 — v0.16 은 반영 블록 없음 (이 시험 (a)-1 이 옛 판에서 FAIL)',O.lcSectionText(LC).indexOf('反映')<0&&!/IN 3 ORIGINALS AND 3 COPIES/.test(O.lcSectionText(LC)));
   ok('(b)-4 반영 블록을 빼면 v0.16 출력과 같음',A1C.lcSectionText(LC).split('\n\n').filter(b=>!/^:4[67]A: [^\n]*\(Amend 4[67]B 反映\)/.test(b)).join('\n\n')===O.lcSectionText(LC));
-  const oc=sc(OLD,'a1-core'), nc=sc(html,'a1-core'), i1=oc.indexOf("  B.forEach(function(b){ L.push(':'+b.tag"), j1=nc.indexOf("  var AM=lcAmendBlocks17(raw, want);"), r0=oc.indexOf('return {lcSections:lcSections, lcSectionText:lcSectionText,'), r1=nc.indexOf('return {lcSections:lcSections, lcSectionText:lcSectionText,');
+  const oc=sc(OLD,'a1-core'), nc=sc(H17,'a1-core'), i1=oc.indexOf("  B.forEach(function(b){ L.push(':'+b.tag"), j1=nc.indexOf("  var AM=lcAmendBlocks17(raw, want);"), r0=oc.indexOf('return {lcSections:lcSections, lcSectionText:lcSectionText,'), r1=nc.indexOf('return {lcSections:lcSections, lcSectionText:lcSectionText,');
   ok('(c)-1 a1-core 바뀜 = lcSectionText 끝 (반영 블록 2 줄) + v0.17 함수 + 내보내기 이름뿐',i1>0&&j1>0&&oc.slice(0,i1)===nc.slice(0,j1)&&oc.slice(r0).replace('LC_CONT16:LC_CONT16,','LC_CONT16:LC_CONT16, lcSections17:lcSections17, lcSecParts17:lcSecParts17, amendOps17:amendOps17, amendApply17:amendApply17, lcSecAmended17:lcSecAmended17, lcAmendBlocks17:lcAmendBlocks17, AMEND17:AMEND17,')===nc.slice(r1));
-  ok('(c)-2 a1-d01 · a1-master 글자 그대로',['a1-d01','a1-master'].every(id=>sc(OLD,id)===sc(html,id)));
-  ok('(c)-3 a1-app = 판 줄만 다름',sc(OLD,'a1-app').replace("version:'0.16', date:'2026-12-21'","version:'0.17', date:'2026-12-21'")===sc(html,'a1-app'));
-  ok('(c)-4 <script> 밖 (HTML) 글자 그대로',OLD.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,'')===html.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,''));
+  ok('(c)-2 a1-d01 · a1-master 글자 그대로',['a1-d01','a1-master'].every(id=>sc(OLD,id)===sc(H17,id)));
+  ok('(c)-3 a1-app = 판 줄만 다름',sc(OLD,'a1-app').replace("version:'0.16', date:'2026-12-21'","version:'0.17', date:'2026-12-21'")===sc(H17,'a1-app'));
+  ok('(c)-4 <script> 밖 (HTML) 글자 그대로',OLD.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,'')===H17.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,''));
 } else console.log('  (git cf20d7c 없음 — 옛 판 비교 건너뜀)');
 
 (async()=>{

@@ -15,7 +15,7 @@ let OLD=''; try{ OLD=cp.execFileSync('git',['show','b4ae718:a1_bench.html'],{cwd
 /* v0.17 (R96J5 · M-154) 뒤: (d)-4 ~ (d)-7 (v0.16 의 바뀐 곳 한정) = v0.16 판 (cf20d7c) 으로 · 기능 시험 (a) ~ (e) = 지금 판 그대로 */
 let H16=html; if(!/version:'0\.16'/.test(html)){ try{ H16=cp.execFileSync('git',['show','cf20d7c:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){ H16=''; } }
 
-ok('버전 0.16 · 1 곳 (v0.17 = R96J5)',/version:'0\.1[67]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
+ok('버전 0.16 · 1 곳 (v0.17 = R96J5)',/version:'0\.1[678]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
 ok('푸터 ✦',/✦ Powered by LEENAI Automation System/.test(html));
 eq('LC_CONT16 = lc_req_lib LC_CONT13 과 같은 5 칸',A1C.LC_CONT16,['45A','46A','47A','49G','49H']);
 
