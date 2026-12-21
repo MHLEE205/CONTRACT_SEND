@@ -905,10 +905,49 @@ function lcSectionText(raw, tags){
     if(later&&LC_CONT16.indexOf(s.tag)>=0){ b.texts.push(s.text); b.k=p.k; return; }   /* 701 の続き = つなぐ */
     if(later&&b.texts.join('\n')===s.text){ b.k=p.k; return; }   /* 701 の :20 (同じ字) = 1 回だけ */
     b=last[s.tag]={tag:s.tag, label:s.label, texts:[s.text], g:p?p.g:-1, k:p?p.k:0, n:b?b.n+1:1}; B.push(b); });
-  B.forEach(function(b){ L.push(':'+b.tag+': '+b.label+(b.n>1?' (Amend '+(b.n-1)+')':'')+'\n'+b.texts.join('\n')); });
+  var AM=lcAmendBlocks17(raw, want);   /* v0.17: Amend 46B · 47B を反映した 46A · 47A (エンジン lcSecAmended と同じ) — 原文の欄の前に (46B · 47B の変更がない L/C = 足さない = v0.16 とバイト同じ) */
+  B.forEach(function(b){ if(b.n===1&&AM[b.tag]!=null) L.push(':'+b.tag+': '+b.label+' '+AMEND17.LABEL.replace('{b}',b.tag.replace(/A$/,'B'))+'\n'+AM[b.tag]);
+    L.push(':'+b.tag+': '+b.label+(b.n>1?' (Amend '+(b.n-1)+')':'')+'\n'+b.texts.join('\n')); });
   return L.join('\n\n');
 }
-return {lcSections:lcSections, lcSectionText:lcSectionText, lcSecGroups:lcSecGroups, LC_CONT16:LC_CONT16, LC_SEC_TAGS:LC_SEC_TAGS, HEAD_FIELDS:HEAD_FIELDS, DETAIL_FIELDS:DETAIL_FIELDS, IMPORTANT:IMPORTANT, COL:COL, SHORT:SHORT, D01_KEY_TO_COL:D01_KEY_TO_COL, A1_EXCEPTIONS:A1_EXCEPTIONS, exceptionOf:exceptionOf, setRuleExceptions:setRuleExceptions,
+/* v0.17 (D-00 R96J5 · ミツナリ M-154 · 決定 #52 · #20): Amend (MT707) の 46B · 47B を 46A · 47A に反映 — tools/lc_req_lib.mjs 1.3 の lcSections · lcSecParts · amendOps · amendApply · lcSecAmended を 文字どおり移した (ES5 · 新しい規則 0 · 結果が同じ = 試験 unit_v017 (c))
+   上の lcSections (v0.13 · 先頭の空行も除く) と 切り方が 1 か所違うので 別の名前 (lcSections17 = lc_req_lib と同じ) · 変更が読めない 46B · 47B の文 (unk) = 反映しない (エンジンと同じ) */
+var LC_SEC_RE17=/^\s*([A-Z][A-Z0-9 \/&.,'()\-]*?)\s*:(\d{2}[A-Z]?)(?=\s|$)\s*(.*)$/;
+var AMEND17={ DEL:'DELETED BY AMENDMENT', SKIP:/^(?:ADD\s+)?ALL\s+OTHER\s+TERMS|REMAIN\s+UNCHANGED\.?$|^BEST\s+REGARDS|^TOS\s*-?\s*IMPORT|^ADD$|^\.$/i, LABEL:'(Amend {b} 反映)' };
+function lcSections17(raw){ var out=[], cur=null;
+  String(raw||'').replace(/\r\n/g,'\n').split('\n').forEach(function(line){ if(/^\s*-{2,}\s*Page\s+\d+\s*-{2,}\s*$/i.test(line)) return; var m=line.match(LC_SEC_RE17);
+    if(m&&m[1].length>=3){ cur={tag:m[2], label:m[1].trim(), lines:m[3].trim()?[m[3].replace(/\s+$/,'')]:[]}; out.push(cur); return; } if(cur) cur.lines.push(line.trim()); });
+  out.forEach(function(s){ while(s.lines.length&&!s.lines[s.lines.length-1]) s.lines.pop(); s.text=s.lines.join('\n'); delete s.lines; }); return out; }
+function lcSecParts17(raw, tag){ var S=lcSections17(raw); if(LC_CONT16.indexOf(tag)<0){ var s=S.filter(function(x){ return x.tag===tag; }); return s.length?s[s.length-1].text:''; }
+  var G=[], g=null, last=null;
+  S.forEach(function(x){ if(x.tag==='27'){ var m=String(x.text||'').match(/^\s*(\d{1,2})\s*\/\s*(\d{1,2})\b/); if(!m) return; var k=+m[1], n=+m[2], h=null, i;
+      if(k>1) for(i=G.length-1;i>=0&&!h;i--) if(G[i].n===n&&!G[i].seen[k]) h=G[i];
+      if(!h){ h={n:n, seen:{}, t:{}}; G.push(h); } h.seen[k]=1; h.k=k; g=h; return; }
+    if(x.tag!==tag) return; if(!g){ g={n:0, seen:{1:1}, t:{}, k:1}; G.push(g); } g.t[g.k]=x.text; last=g; });
+  return last?Object.keys(last.t).map(Number).sort(function(a,b){ return a-b; }).map(function(k){ return last.t[k]; }).join('\n'):''; }
+function amendOps17(raw, tag){ var out={ops:[], unk:[]}, bt=tag.replace(/A$/,'B'); if(!/:4[67]B/.test(String(raw||''))) return out;
+  var esc=tag.replace(/[^0-9A-Z]/g,''), RE_SET=new RegExp('^UNDER\\s+FIELD\\s+'+esc+'\\b[A-Z ]*?\\bPOINT\\s+(\\d{1,2})\\s*,?\\s*(?:PLEASE\\s+)?AMENDED(?:\\s+TO)?\\s*:?\\s*(.*)$','i'),
+    RE_DEL=new RegExp('^(?:PLEASE\\s+)?DELETE\\s+(?:FIELD\\s+)?'+esc+'\\s+POINT\\s+(\\d{1,2})\\s*\\.?$','i'), RE_AT=new RegExp('^UNDER\\s+FIELD\\s+'+esc+'\\b[A-Z ]*?\\bPOINT\\s+(\\d{1,2})\\s*\\.?$','i');
+  lcSections17(raw).filter(function(x){ return x.tag===bt; }).forEach(function(sec){ var blocks=[], mode='', buf=[];
+    String(sec.text||'').split('\n').forEach(function(l){ var t=l.trim(), m=t.match(/^\/(REPALL|ADD|DELETE)\/$/i); if(m){ if(buf.length) blocks.push({mode:mode, lines:buf}); mode=m[1].toLowerCase(); buf=[]; return; } buf.push(t); });
+    if(buf.length) blocks.push({mode:mode, lines:buf});
+    blocks.forEach(function(b){ var at=null; b.lines.join('\n').split(/(?:^|\n)\.[ \t]*(?=\n|$)/).map(function(c){ return c.replace(/\s+/g,' ').trim(); }).filter(Boolean).forEach(function(c){ var m;
+      if((m=c.match(RE_SET))){ var n=+m[1], t=m[2].replace(new RegExp('^'+n+'\\s*[.)]\\s*'),'').trim(); if(t) out.ops.push({op:'set', n:n, text:t}); else at=n; return; }
+      if((m=c.match(RE_DEL))){ out.ops.push({op:'del', n:+m[1]}); return; }
+      if((m=c.match(RE_AT))){ at=+m[1]; return; }
+      if((m=c.match(/^(\d{1,2})\s*[.)]\s*(\S.*)$/))&&(b.mode==='delete'||b.mode==='add'||at===+m[1])){ out.ops.push(b.mode==='delete'?{op:'del', n:+m[1]}:{op:'set', n:+m[1], text:m[2]}); at=null; return; }
+      if(at!=null&&b.mode!=='delete'){ out.ops.push({op:'set', n:at, text:c}); at=null; return; }
+      if(AMEND17.SKIP.test(c)) return; out.unk.push(c.slice(0,160)); }); }); });
+  return out; }
+function amendApply17(text, ops){ if(!ops||!ops.length) return text; var head=[], items=[], cur=null;
+  String(text||'').split('\n').forEach(function(l){ var m=l.match(/^\s*(\d{1,2})\s*[.)]\s*/); if(m){ cur={n:+m[1], lines:[l]}; items.push(cur); return; } if(cur) cur.lines.push(l); else head.push(l); });
+  ops.forEach(function(o){ var it=null, i, line=o.n+'. '+(o.op==='del'?AMEND17.DEL:o.text); for(i=0;i<items.length&&!it;i++) if(items[i].n===o.n) it=items[i]; if(it) it.lines=[line]; else items.push({n:o.n, lines:[line]}); });
+  items.sort(function(a,b){ return a.n-b.n; }); return head.concat.apply(head, items.map(function(x){ return x.lines; })).join('\n'); }
+function lcSecAmended17(raw, tag){ var t=lcSecParts17(raw, tag); return (tag==='46A'||tag==='47A')&&t?amendApply17(t, amendOps17(raw, tag).ops):t; }
+/* 46A · 47A のうち 46B · 47B の変更 (ops) があるものだけ → {tag: 反映した文} */
+function lcAmendBlocks17(raw, want){ var out={}; if(!/:4[67]B/.test(String(raw||''))) return out;
+  ['46A','47A'].forEach(function(tag){ if(want.indexOf(tag)<0||!amendOps17(raw, tag).ops.length) return; var t=lcSecAmended17(raw, tag); if(t) out[tag]=t; }); return out; }
+return {lcSections:lcSections, lcSectionText:lcSectionText, lcSecGroups:lcSecGroups, LC_CONT16:LC_CONT16, lcSections17:lcSections17, lcSecParts17:lcSecParts17, amendOps17:amendOps17, amendApply17:amendApply17, lcSecAmended17:lcSecAmended17, lcAmendBlocks17:lcAmendBlocks17, AMEND17:AMEND17, LC_SEC_TAGS:LC_SEC_TAGS, HEAD_FIELDS:HEAD_FIELDS, DETAIL_FIELDS:DETAIL_FIELDS, IMPORTANT:IMPORTANT, COL:COL, SHORT:SHORT, D01_KEY_TO_COL:D01_KEY_TO_COL, A1_EXCEPTIONS:A1_EXCEPTIONS, exceptionOf:exceptionOf, setRuleExceptions:setRuleExceptions,
   PRACTICES:PRACTICES, CATALOG_SUMMARY:CATALOG_SUMMARY, normV:normV, judgeField:judgeField, ungroundedNumbers:ungroundedNumbers,
   parseContractNo:parseContractNo, isEarlier:isEarlier, pickPriors:pickPriors, hexToHash:hexToHash, parseSwiftMessages:parseSwiftMessages,
   orderMessages:orderMessages, splitClauses:splitClauses, mergeTags:mergeTags, findForwarding:findForwarding, bankKeyOf:bankKeyOf, lcNoOf:lcNoOf,
@@ -3558,7 +3597,7 @@ function startBench(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'A1 SI推奨精度試験', version:'0.16', date:'2026-12-21',
+  sys:'D-00', name:'A1 SI推奨精度試験', version:'0.17', date:'2026-12-21',
   desc:'契約/LC → S/I 推奨を COMPASS S/I と欄ごとに比較 (読み取り専用・結果は SharePoint へ)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/a1_bench.html',

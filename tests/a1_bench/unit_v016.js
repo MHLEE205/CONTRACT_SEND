@@ -12,8 +12,10 @@ const A1C=load(html); let pass=0,fail=0; const J=x=>JSON.stringify(x);
 const eq=(n,g,e)=>{ if(J(g)===J(e)){pass++;console.log('PASS',n);} else {fail++;console.log('FAIL',n,'\n   got',J(g),'\n   exp',J(e));} };
 const ok=(n,c,i)=>{ if(c){pass++;console.log('PASS',n);} else {fail++;console.log('FAIL',n,i===undefined?'':J(i).slice(0,400));} };
 let OLD=''; try{ OLD=cp.execFileSync('git',['show','b4ae718:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){}
+/* v0.17 (R96J5 · M-154) 뒤: (d)-4 ~ (d)-7 (v0.16 의 바뀐 곳 한정) = v0.16 판 (cf20d7c) 으로 · 기능 시험 (a) ~ (e) = 지금 판 그대로 */
+let H16=html; if(!/version:'0\.16'/.test(html)){ try{ H16=cp.execFileSync('git',['show','cf20d7c:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){ H16=''; } }
 
-ok('버전 0.16 · 1 곳',/version:'0\.16'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
+ok('버전 0.16 · 1 곳 (v0.17 = R96J5)',/version:'0\.1[67]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
 ok('푸터 ✦',/✦ Powered by LEENAI Automation System/.test(html));
 eq('LC_CONT16 = lc_req_lib LC_CONT13 과 같은 5 칸',A1C.LC_CONT16,['45A','46A','47A','49G','49H']);
 
@@ -55,12 +57,12 @@ if(OLD){ const O=load(OLD);
   ok('(d)-1 :27 없는 L/C '+noSeq.length+' 꼴 = v0.15 와 바이트 같음',noSeq.every(r=>O.lcSectionText(r)===A1C.lcSectionText(r)&&O.lcSectionText(r,['46A','47A'])===A1C.lcSectionText(r,['46A','47A'])));
   ok('(d)-2 700 1/1 만 (701 없음) + 707 1/1 = v0.15 와 바이트 같음',(()=>{ const r=[' SEQUENCE OF TOTAL             :27   1/1'].concat(MT700.slice(1)).concat(MT707).join('\n'); return O.lcSectionText(r)===A1C.lcSectionText(r); })());
   ok('(d)-3 700 + 701 = 옛 판은 「(Amend 1)」 (고친 버그) · 새 판은 없음',/:47A: ADDITIONAL CONDITIONS \(Amend 1\)/.test(O.lcSectionText(RAW1))&&T1.indexOf('(Amend')<0);
-  const oc=sc(OLD,'a1-core'), nc=sc(html,'a1-core'), i0=oc.indexOf('function lcSectionText('), i1=oc.indexOf('return {lcSections:lcSections, lcSectionText:lcSectionText,');
+  const oc=sc(OLD,'a1-core'), nc=sc(H16,'a1-core'), i0=oc.indexOf('function lcSectionText('), i1=oc.indexOf('return {lcSections:lcSections, lcSectionText:lcSectionText,');
   const j0=nc.indexOf('/* v0.16 (D-00 R96X5'), j1=nc.indexOf('return {lcSections:lcSections, lcSectionText:lcSectionText,');
   ok('(d)-4 a1-core 바뀜 = lcSectionText 자리 (v0.16 블록) + 내보내기 2 이름뿐',oc.slice(0,i0)===nc.slice(0,j0)&&oc.slice(i1).replace('lcSectionText:lcSectionText, LC_SEC_TAGS','lcSectionText:lcSectionText, lcSecGroups:lcSecGroups, LC_CONT16:LC_CONT16, LC_SEC_TAGS')===nc.slice(j1));
-  ok('(d)-5 a1-d01 · a1-master 글자 그대로',['a1-d01','a1-master'].every(id=>sc(OLD,id)===sc(html,id)));
-  ok('(d)-6 a1-app = 판 줄만 다름',sc(OLD,'a1-app').replace("version:'0.15', date:'2026-12-17'","version:'0.16', date:'2026-12-21'")===sc(html,'a1-app'));
-  ok('(d)-7 <script> 밖 (HTML) 글자 그대로',OLD.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,'')===html.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,''));
+  ok('(d)-5 a1-d01 · a1-master 글자 그대로',['a1-d01','a1-master'].every(id=>sc(OLD,id)===sc(H16,id)));
+  ok('(d)-6 a1-app = 판 줄만 다름',sc(OLD,'a1-app').replace("version:'0.15', date:'2026-12-17'","version:'0.16', date:'2026-12-21'")===sc(H16,'a1-app'));
+  ok('(d)-7 <script> 밖 (HTML) 글자 그대로',OLD.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,'')===H16.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,''));
 } else console.log('  (git b4ae718 없음 — 옛 판 비교 건너뜀)');
 
 (async()=>{
