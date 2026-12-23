@@ -11,7 +11,7 @@ const eq=(n,g,e)=>{ if(J(g)===J(e)){pass++;console.log('PASS',n);} else {fail++;
 const ok=(n,c)=>{ if(c){pass++;console.log('PASS',n);} else {fail++;console.log('FAIL',n);} };
 let OLD=''; try{ OLD=cp.execFileSync('git',['show','a1d01c3:a1_bench.html'],{cwd:path.join(__dirname,'../..'),maxBuffer:1<<26}).toString(); }catch(e){}
 
-ok('버전 0.15 (v0.16 = R96X5)',/version:'0\.1[5678]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
+ok('버전 0.15 (v0.16 = R96X5)',/version:'0\.1[56789]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
 ok('푸터 ✦',/✦ Powered by LEENAI Automation System/.test(html));
 eq('LC_MSG_FILE = 書類ツール R84B 와 같은 꼴 (_MT 3 숫자 _ 번호 .pdf)',String(A1C.LC_MSG_FILE),'/_MT\\d{3}_\\d+\\.pdf$/i');
 

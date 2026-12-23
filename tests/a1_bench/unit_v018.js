@@ -13,7 +13,7 @@ const eq=(n,g,e)=>{ if(J(g)===J(e)){pass++;console.log('PASS',n);} else {fail++;
 const ok=(n,c,i)=>{ if(c){pass++;console.log('PASS',n);} else {fail++;console.log('FAIL',n,i===undefined?'':J(i).slice(0,400));} };
 let OLD=''; try{ OLD=cp.execFileSync('git',['show','e4ae38a:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){}
 
-ok('버전 0.18 · 1 곳',/version:'0\.18'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
+ok('버전 0.18 · 1 곳 (v0.19 = R99ZB)',/version:'0\.1[89]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
 ok('푸터 ✦',/✦ Powered by LEENAI Automation System/.test(html));
 
 const BASE=[' SEQUENCE OF TOTAL             :27   1/1',' DOCUMENTARY CREDIT NUMBER     :20   TESTLC0001',' DOCUMENTS REQUIRED            :46A',
@@ -71,8 +71,9 @@ if(OLD){ const O=load(OLD), TG=[undefined,['46A','47A'],['46A'],['47A'],['20','7
   ok('(f)-3 원문 블록을 빼면 v0.17 출력과 같음 (a · b · c · d · e)',[LCU,LC47,LC2,LCM,LCA,LCN].every(r=>A1C.lcSectionText(r).split('\n\n').filter(b=>!/^:4[67]B: [^\n]*\(Amend 反映できず · 原文\)/.test(b)).join('\n\n')===O.lcSectionText(r)));
   const oc=sc(OLD,'a1-core'), nc=sc(html,'a1-core'), a0=oc.indexOf("  B.forEach(function(b){ if(b.n===1&&AM[b.tag]"), b0=nc.indexOf("  var RW=lcAmendRaw18(raw, want)"), a1=oc.indexOf('/* 46A · 47A のうち 46B · 47B の変更 (ops) があるものだけ'), b1=nc.indexOf('/* 46A · 47A のうち 46B · 47B の変更 (ops) があるものだけ');
   ok('(g)-1 a1-core 바뀜 = lcSectionText 끝 + lcAmendRaw18 · AMEND18 + 내보내기 이름뿐',a0>0&&b0>0&&oc.slice(0,a0)===nc.slice(0,b0)&&oc.slice(a1).replace('AMEND17:AMEND17,','AMEND17:AMEND17, lcAmendRaw18:lcAmendRaw18, AMEND18:AMEND18,')===nc.slice(b1)&&nc.slice(b0,b1).indexOf('function lcAmendRaw18(')>0);
-  ok('(g)-2 a1-d01 · a1-master 글자 그대로',['a1-d01','a1-master'].every(id=>sc(OLD,id)===sc(html,id)));
-  ok('(g)-3 a1-app = 판 줄만 다름',sc(OLD,'a1-app').replace("version:'0.17', date:'2026-12-21'","version:'0.18', date:'2026-12-21'")===sc(html,'a1-app'));
+  const G=/version:'0\.18'/.test(html)?html:cp.execFileSync('git',['show','38f0209:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString();   // R99ZB (v0.19 뒤): (g)-2 · (g)-3 = v0.18 커밋 (38f0209) 의 글로 본다 · a1-d01 의 v0.19 바뀜 = unit_v019 가 봄
+  ok('(g)-2 a1-d01 · a1-master 글자 그대로',['a1-d01','a1-master'].every(id=>sc(OLD,id)===sc(G,id)));
+  ok('(g)-3 a1-app = 판 줄만 다름',sc(OLD,'a1-app').replace("version:'0.17', date:'2026-12-21'","version:'0.18', date:'2026-12-21'")===sc(G,'a1-app'));
   ok('(g)-4 <script> 밖 (HTML) 글자 그대로',OLD.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,'')===html.replace(/<script id="[^"]+">[\s\S]*?<\/script>/g,''));
 } else { fail++; console.log('FAIL (f) git e4ae38a 없음 — 옛 판 비교 못 함'); }
 console.log(`\nunit_v018 pass ${pass} fail ${fail}`); process.exitCode=fail?1:0;

@@ -1323,7 +1323,10 @@ function parseProductName(c45){
 }
 function parseQuantity(c45){if(!c45)return'';const m=c45.match(/QUANTITY[:\s]+([\d,]+\.?\d*)\s*MT/i)||c45.match(/([\d,]+\.?\d*)\s*MT\s+(?:U\/P|UNIT PRICE|@)/i)||c45.match(/NAME\s+OF\s+GOODS\s*:\s*([\d,]+\.?\d*)\s*MT/i);return m?m[1].replace(/,/g,''):''}
 function parseUnitPrice(c45){if(!c45)return'';const m=c45.match(/UNIT\s*PRICE[:\s]+[A-Z]*\s*([\d,]+\.?\d*)\s*\/MT/i)||c45.match(/U\/P\s*[:\s]*[A-Z]*\s*([\d,]+\.?\d*)\s*\/MT/i)||c45.match(/UNIT\s*PRICE\s*[:\-]?\s*(?:USD|US\$|\$)?\s*([\d,]+(?:\.\d+)?)\s*\(?\s*(?:USD|US\$|\$)?\s*\/?\s*(?:PER\s+)?MTS?\b/i)||c45.match(/U\/P\s*[:\-]?\s*(?:USD|US\$|\$)?\s*([\d,]+(?:\.\d+)?)\s*\(?\s*(?:USD|US\$|\$)?\s*\/?\s*(?:PER\s+)?MTS?\b/i);return m?m[1].replace(/,/g,''):''}
-function parseHSCode(c45){if(!c45)return'';const m=c45.match(/H[\/S]\s*(?:CODE)?[:\s]+([\d\s.]+)/i)||c45.match(/HS\s*CODE[:\s]+([\d\s.]+)/i);return m?'HS CODE: '+m[1].trim().replace(/\s+/g,''):''}
+/* v0.19 (D-00 R99ZB · ミツナリ M-235 · #52): L/C の HS の見出し = 書類ツール HS_PRE · lcHsList (v0.49.6.104) と同じ範囲 (H.S CODE NO. · HS CODE NUMBER · HS NO. · H.S. CODE: …)
+   前の規則で読めた L/C = 前と同じ答え (後ろに足しただけ) · 前の規則で読めなかった見出しだけ この 2 つで読む */
+const A1_HS19=/H\.?\s?S\.?\s*(?:CODE\s*NO|CODE\s*NUMBER|CODE|NO|NUMBER)?\.?\s*[:.\-]?\s*(\d[\d\s.]+)/i, A1_HS19M=/H\.?\s?S\.?\s*(?:CODE\s*NO|CODE\s*NUMBER|CODE|NO|NUMBER)?\.?\s*[:.\-]?\s*(\d[0-9\s.]+(?:20\s*00|30\s*00))/i;
+function parseHSCode(c45){if(!c45)return'';const m=c45.match(/H[\/S]\s*(?:CODE)?[:\s]+([\d\s.]+)/i)||c45.match(/HS\s*CODE[:\s]+([\d\s.]+)/i)||c45.match(A1_HS19);return m?'HS CODE: '+m[1].trim().replace(/\s+/g,''):''}
 function parseConsignee(lc){const raw=String(lc.consignee46A||'');
   const cutTail=t=>String(t).replace(/,?\s*(?:AND\s+)?(?:MARKED|NOTIFY(?:ING)?|AND\s+STATING|STATING|SHOWING)\b[\s\S]*$/i,'').replace(/[,\s]+$/,'').trim();   // v2.41: 後続の文（NOTIFY…/MARKED…）は Consignee ではない
   if(/^TO\s+(THE\s+)?ORDER\s+OF/i.test(raw.trim()))return cutTail(raw.trim());
@@ -1335,7 +1338,7 @@ function parseAllText(lc){
   lines.forEach(l=>{const lu=l.toUpperCase();
     if(lu.includes('IMPORT LICEN')){const m=l.match(/IMPORT\s*LICEN[CS]E?\s*(?:NO\.?|NUMBER)?[:\s]+([^\s,]+)/i);if(m)relevant.push('IMPORT LICENCE NO. '+m[1]);else relevant.push(l.slice(0,120));}
     if(/TAX\s*ID\s*NUMBER/i.test(lu)||/TAX\s*ID[:\s]+\d+/i.test(lu)){const m=l.match(/TAX\s*ID\s*NUMBER\s+(\d+)/i);if(m)relevant.push('TAX ID NUMBER '+m[1]);}
-    if(/HS\s*CODE/i.test(lu)&&(/ALL\s*DOCUMENTS/i.test(lu)||/COMMERCIAL\s*INVOICE.*PACKING.*BILL/i.test(lu))){const hm=l.match(/HS\s*CODE\s+([\d\s.]+)/i);if(hm)relevant.push('HS CODE '+hm[1].trim());}
+    if(/H\.?\s?S\.?\s*CODE/i.test(lu)&&(/ALL\s*DOCUMENTS/i.test(lu)||/COMMERCIAL\s*INVOICE.*PACKING.*BILL/i.test(lu))){const hm=l.match(/HS\s*CODE\s+([\d\s.]+)/i)||l.match(A1_HS19);if(hm)relevant.push('HS CODE '+hm[1].trim());}
   });
   const needLcNo=/L\/C\s*NUMBER.*ALL\s*DOC/i.test(a47)||/ALL\s*DOC.*L\/C\s*NUMBER/i.test(a47)||/SHIPPING\s*DOCUMENTS.*INDICATE.*L\/C\s*NUMBER/i.test(a47);
   if(needLcNo)relevant.push(`LC NO. ${lc.lcNo||''} DATED ON ${fmtDate(lc.lcDate||'')}`);
@@ -1352,7 +1355,7 @@ function parseInvoiceText(lc){
     if(/^(?:CIF|FOB|CFR|CNF|DAP|DDP|FCA)\s+/i.test(t)||/^(?:TRADE\s*TERMS?|PRICE\s*TERMS?|DELIVERY\s*TERMS?|INCOTERMS?)\s*:/i.test(t)){pastIncoterms=true;return;}
     if(!pastIncoterms)return;
     if(/^(?:QUANTITY|TOTAL AMOUNT|OTHER TERMS AND CONDITIONS)/i.test(t))return;
-    if(/^(?:COUNTRY OF ORIGIN|H\/S CODE|HS CODE|SELLER'?S? COUNTRY|PACKING|TOTAL AMOUNT)/i.test(t))parts.push(l);
+    if(/^(?:COUNTRY OF ORIGIN|H\/S CODE|HS CODE|H\.?\s?S\.?\s*CODE|H\.?\s?S\.?\s*(?:NO|NUMBER)\b|SELLER'?S? COUNTRY|PACKING|TOTAL AMOUNT)/i.test(t))parts.push(l);   // v0.19 (R99ZB · M-235): 「H.S CODE NO.」 等も (書類ツール HS_PRE と同じ見出し)
   });
   const a47lines=a47.split(/\n/).map(l=>l.trim()).filter(Boolean);
   a47lines.forEach(l=>{const lu=l.toUpperCase();
@@ -1368,7 +1371,7 @@ function parseBeneText(lc){if(!lc.beneCertRequired)return'';const docs=(lc.docs4
 function parseMultiGoods(lc){
   const c45=lc.commodity45A||'';const goods=[];
   const multiM=c45.matchAll(/(\d+)\s*MT\s+([A-Z][A-Z0-9\s]+?)\s+U\/P\s*[:\s]*USD\s*([\d,.]+)\/MT/gi);
-  for(const m of multiM){const hs=c45.match(/HS\s*CODE\s+([0-9\s.]+(?:20\s*00|30\s*00))/i);goods.push({productname:parseProductName(c45)+' ('+m[2].trim()+')',weight:m[1],price:m[3].replace(/,/g,''),hscode:hs?'HS CODE: '+hs[1].trim():parseHSCode(c45)});}
+  for(const m of multiM){const hs=c45.match(/HS\s*CODE\s+([0-9\s.]+(?:20\s*00|30\s*00))/i)||c45.match(A1_HS19M);goods.push({productname:parseProductName(c45)+' ('+m[2].trim()+')',weight:m[1],price:m[3].replace(/,/g,''),hscode:hs?'HS CODE: '+hs[1].trim():parseHSCode(c45)});}
   return goods.length>=2?goods:[];
 }
 function consigneeFromLcWording(lc){
@@ -3608,7 +3611,7 @@ function startBench(){
 }
 
 LEENAI.init({
-  sys:'D-00', name:'A1 SI推奨精度試験', version:'0.18', date:'2026-12-21',
+  sys:'D-00', name:'A1 SI推奨精度試験', version:'0.19', date:'2026-12-23',
   desc:'契約/LC → S/I 推奨を COMPASS S/I と欄ごとに比較 (読み取り専用・結果は SharePoint へ)',
   graphScopes:['Sites.ReadWrite.All'],
   redirectUri:'https://mhlee205.github.io/CONTRACT_SEND/a1_bench.html',

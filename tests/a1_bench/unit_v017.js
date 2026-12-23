@@ -14,7 +14,7 @@ const ok=(n,c,i)=>{ if(c){pass++;console.log('PASS',n);} else {fail++;console.lo
 let H17=html; if(!/version:'0\.17'/.test(html)){ try{ H17=cp.execFileSync('git',['show','e4ae38a:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){ H17=''; } }
 let OLD=''; try{ OLD=cp.execFileSync('git',['show','cf20d7c:a1_bench.html'],{cwd:repo,maxBuffer:1<<26}).toString(); }catch(e){}
 
-ok('버전 0.17 · 1 곳 (v0.18 = R96J6)',/version:'0\.1[78]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
+ok('버전 0.17 · 1 곳 (v0.18 = R96J6)',/version:'0\.1[789]'/.test(html)&&(html.match(/version:'[\d.]+'/g)||[]).length===1);
 ok('푸터 ✦',/✦ Powered by LEENAI Automation System/.test(html));
 
 /* 가짜 L/C — 46A 5 · 47A 5 · Amend 46B (1 바꿈 · 4 지움) · 47B (/DELETE/ 5 · /ADD/ 5) — DOC_TOOL tests/v49658.js 와 같은 꼴 */

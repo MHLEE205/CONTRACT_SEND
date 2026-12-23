@@ -33,6 +33,7 @@ node('unit_v015.js',[html],'② 단위 v0.15 (R96D · 電文の保管 _MT799_n =
 node('unit_v016.js',[html],'② 단위 v0.16 (R96X5 · M-135 · L/C 原文の欄 MT700 + 701 = :27 で同じ電文 → 45A · 46A · 47A つなぐ (ラベルなし) · MT707 = (Amend n) そのまま · :27 なし = v0.15 とバイト同じ · lcSecParts と同じ)');
 node('unit_v017.js',[html],'② 단위 v0.17 (R96J5 · M-154 · L/C 原文の欄 = Amend 46B · 47B 反映の 46A · 47A を原文の前に (lc_req_lib lcSecAmended と同じ) · 反映なし = v0.16 とバイト同じ)');
 node('unit_v018.js',[html],'② 단위 v0.18 (R96J6 · M-157 · 46B · 47B を読めない (unk) = その原文の欄を 「(Amend 反映できず · 原文)」 で 46A · 47A のすぐ後に · unk 0 = v0.17 とバイト同じ)');
+node('unit_v019.js',[html],'② 단위 v0.19 (R99ZB · M-235 · L/C の HS 見出し = 書類ツール HS_PRE と同じ (H.S CODE NO. · HS CODE NUMBER · H.S. CODE:) · 前の規則で読めた = v0.18 と同じ答え)');
 // legacy (v0.3 ~ v0.5, 집 Mac 에서 옮김 · 가짜 데이터) — 2026-11-16
 node('legacy_v03_v05_unit.js',[html],'② legacy 단위 v0.3~v0.5 (154)');
 node('legacy_v03_v05_pdf.js',[html],'② legacy PDF 0 복원 · NET/SET (합성 PDF)');
